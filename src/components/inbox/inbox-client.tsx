@@ -28,6 +28,8 @@ import {
 import { citaDe, PEDIR_EN_TEXTO } from "./helpers";
 import { marcarBandejaMontada, publicarLista, unaALaVez } from "@/lib/lista-compartida";
 import { ContactPanel } from "./contact-panel";
+import { AgendarCita } from "./agendar-cita";
+import { AvisoReactivar } from "./aviso-reactivar";
 
 /**
  * Texto que ya salió del compositor pero cuyo POST todavía viaja. Existe solo
@@ -55,10 +57,16 @@ const isWideEnoughForPanel = () =>
 export function InboxClient({
   channels,
   canDelete = false,
+  agenda = false,
+  avisarAlReactivar = false,
 }: {
   channels: readonly Channel[];
   /** 026 — Eliminar es irreversible: solo quien administra ve la opción. */
   canDelete?: boolean;
+  /** Módulo de la agencia: botón «Agendar» en el encabezado (bandera AGENDA). */
+  agenda?: boolean;
+  /** Módulo de la agencia: aviso editable al reactivar la IA (AVISAR_AL_REACTIVAR_IA). */
+  avisarAlReactivar?: boolean;
 }) {
   const multiChannel = channels.length > 1;
   const [conversations, setConversations] = useState<ConversationDto[] | null>(
@@ -474,6 +482,23 @@ export function InboxClient({
     [refetchConversations]
   );
 
+  // Módulo de la agencia: reactivar la IA con la ventana abierta pasa antes
+  // por la ventana del aviso al cliente (encendido con AVISAR_AL_REACTIVAR_IA).
+  type CambioIa = Parameters<typeof patchConversation>[0];
+  const [avisoPendiente, setAvisoPendiente] = useState<CambioIa | null>(null);
+  const cambiarIa = useCallback(
+    async (patch: CambioIa) => {
+      const conv = conversations?.find((c) => c.id === selectedIdRef.current);
+      const reactiva = patch.reactivate === true || patch.aiEnabled === true;
+      if (avisarAlReactivar && reactiva && conv?.windowOpen) {
+        setAvisoPendiente(patch);
+        return;
+      }
+      await patchConversation(patch);
+    },
+    [avisarAlReactivar, conversations, patchConversation]
+  );
+
   /** 026 — Devuelve el mensaje de error, o null si la conversación ya no existe. */
   const deleteConversation = useCallback(
     async (alsoContact: boolean): Promise<string | null> => {
@@ -553,6 +578,17 @@ export function InboxClient({
                   <p className="flex min-w-0 items-center gap-1.5 text-[15px] font-bold leading-tight tracking-tight lg:text-[18px] lg:font-semibold">
                     {multiChannel && <ChannelBadge channel={selected.channel} />}
                     <span className="truncate">{selected.contact.name}</span>
+                    {/* Módulo de la agencia: agendar desde la bandeja. */}
+                    {agenda && (
+                      <AgendarCita
+                        conversation={selected}
+                        onDone={() => {
+                          if (selectedIdRef.current)
+                            void refetchMessages(selectedIdRef.current);
+                          void refetchConversations();
+                        }}
+                      />
+                    )}
                   </p>
                   <p
                     className={cn(
@@ -713,13 +749,25 @@ export function InboxClient({
               key={selected.id}
               conversation={selected}
               refreshKey={detailRev}
-              onPatchConversation={patchConversation}
+              onPatchConversation={cambiarIa}
               onDeleteConversation={canDelete ? deleteConversation : undefined}
               onClose={() => togglePanel(false)}
             />
           </div>
         )}
       </section>
+
+      {avisoPendiente && selected && (
+        <AvisoReactivar
+          conversation={selected}
+          onCancel={() => setAvisoPendiente(null)}
+          onAvisoEnviado={() => void refetchMessages(selected.id)}
+          onReactivar={async () => {
+            await patchConversation(avisoPendiente);
+            setAvisoPendiente(null);
+          }}
+        />
+      )}
     </div>
   );
 }
