@@ -38,6 +38,10 @@ import {
   resolverCita,
   type CitaEncontrada,
 } from "@/server/inbox/quotes";
+// Módulo de la agencia — recordatorios de cita (botones Confirmo / Reagendar / Cancelar).
+import { leerBotonCita } from "@/lib/recordatorios";
+import { recordatoriosEnabled } from "@/server/recordatorios/flag";
+import { atenderBotonDeCita } from "@/server/recordatorios/respuestas";
 
 /**
  * Tipos que la bandeja sabe dibujar y el cerebro sabe leer. 074: el resto ya
@@ -393,7 +397,13 @@ export async function processMessagesValue(value: WebhookValue): Promise<void> {
       );
       continue;
     }
-    await ingestInboundMessage({
+    // Módulo de la agencia: un botón del recordatorio de cita. Confirmo y
+    // Cancelar los atiende el CRM (no van al agente); Reagendar, el agente.
+    const boton = recordatoriosEnabled()
+      ? leerBotonCita(msg.interactive?.button_reply?.id)
+      : null;
+    const guardado = await ingestInboundMessage({
+      despachar: !boton || boton.accion === "reagendar",
       organizationId,
       identity: resolved,
       waMessageId: msg.id,
@@ -406,6 +416,9 @@ export async function processMessagesValue(value: WebhookValue): Promise<void> {
       // de qué forma lo mandó Meta.
       anuncio: anuncioDeWhatsapp(msg.referral),
     });
+    if (boton && guardado) {
+      await atenderBotonDeCita({ organizationId, waMessageId: msg.id, ...guardado, boton });
+    }
   }
 }
 
@@ -547,7 +560,9 @@ export async function ingestInboundMessage(input: {
    * leer. Por defecto, true.
    */
   despertar?: boolean;
-}): Promise<void> {
+  /** Módulo de la agencia: false = se guarda pero no se le despacha al agente. */
+  despachar?: boolean;
+}): Promise<{ conversationId: string; contactId: string } | null> {
   const db = getDb();
   const { organizationId } = input;
 
@@ -605,7 +620,7 @@ export async function ingestInboundMessage(input: {
     .onConflictDoNothing({ target: [schema.message.waMessageId] })
     .returning();
   const message = inserted[0];
-  if (!message) return; // duplicado
+  if (!message) return null; // duplicado
 
   const asset = input.media
     ? await attachMediaAsset(organizationId, message.id, input.media)
@@ -641,7 +656,7 @@ export async function ingestInboundMessage(input: {
 
   // 074: las partes de un grupo que no son la última, y lo que el cerebro no
   // sabe leer, se quedan en la bandeja sin abrir un turno.
-  if (input.despertar === false) return;
+  if (input.despertar === false) return { conversationId: conversation.id, contactId: contact.id };
 
   // 076: una pausa vencida, o un traspaso que el equipo dejó de atender, se
   // levanta con este mensaje del cliente, que es el que abre la ventana. Antes
@@ -658,7 +673,10 @@ export async function ingestInboundMessage(input: {
 
   // 036 — Quien contesta es el cerebro conectado; sin él, una persona. El
   // 025: `message.id` es lo que el despacho le debe al cerebro.
-  if (despachoActivo()) await despacharAlCerebro(conversation.id, organizationId, message.id);
+  if (despachoActivo() && input.despachar !== false) {
+    await despacharAlCerebro(conversation.id, organizationId, message.id);
+  }
+  return { conversationId: conversation.id, contactId: contact.id };
 }
 
 function toDate(timestamp: string): Date {
