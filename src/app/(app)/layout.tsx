@@ -13,6 +13,8 @@ import { navKicker } from "@/lib/channels";
 import { avisoIaDe } from "@/server/ai/aviso";
 import { AvisoIaBanner } from "@/components/avisos/aviso-ia";
 import { avisoEsperandoDeCookie, ESPERANDO_COOKIE } from "@/lib/esperando";
+// Módulo de la agencia — contador de mensajes (CONTADOR_MENSAJES).
+import { AvisoMensajesBanner } from "@/components/avisos/aviso-mensajes";
 
 export default async function AppLayout({
   children,
@@ -47,7 +49,12 @@ export default async function AppLayout({
       // cliente: no puede —ni debe— leer variables de entorno.
       agenda={agendaEnabled()}
       kicker={navKicker([...enabledChannels()])}
-      aviso={<AvisoIaBanner aviso={aviso} />}
+      aviso={
+        <>
+          <AvisoIaBanner aviso={aviso} />
+          <AvisoMensajesBanner organizationId={session.organizationId} role={session.role} />
+        </>
+      }
       esperando={{ userId: session.userId, ...avisoEsperando }}
     >
       {/* 073 — La sesión la renueva el navegador: ver `leerSesion`. */}
