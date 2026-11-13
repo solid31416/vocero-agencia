@@ -22,7 +22,9 @@ export function SettingsNav({
   messenger = false,
   tiktok = false,
   api = false,
+  seguimiento = false,
 }: {
+  seguimiento?: boolean;
   agenda?: boolean;
   atribucion?: boolean;
   instagram?: boolean;
@@ -31,7 +33,7 @@ export function SettingsNav({
   api?: boolean;
 }) {
   const pathname = usePathname();
-  const sections = settingsSections({ agenda, atribucion, instagram, messenger, tiktok, api });
+  const sections = settingsSections({ agenda, atribucion, instagram, messenger, tiktok, api, seguimiento });
   return (
     <nav
       aria-label="Ajustes"

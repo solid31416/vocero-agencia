@@ -149,7 +149,7 @@ export function ConversationList({
   const termometro = useTermometro(conversationsProp);
   // Módulo de la agencia: «Nadie ha contestado» (ESPERA_HUMANO). `null` = apagado.
   const espera = useEspera(conversationsProp);
-  const ahora = useAhora();
+  const ahoraEspera = useAhora();
   const [soloEsperando, setSoloEsperando] = useState(false);
   const [temperatura, setTemperatura] = useState<Temperatura | "all">("all");
   const [etiqueta, setEtiqueta] = useState<string>("all");
@@ -244,7 +244,7 @@ export function ConversationList({
   // Lo del menú «Filtrar» se aplica antes de las pestañas: «Todas» y «No
   // leídas» cuentan dentro de lo filtrado.
   const termo = (id: string) => termometro?.conversaciones[id];
-  const esperando = espera ? inInbox.filter((c) => espera.conversaciones[c.id]) : [];
+  const sinContestar = espera ? inInbox.filter((c) => espera.conversaciones[c.id]) : [];
   const conEspera = espera !== null && soloEsperando;
   const filtrado = inInbox.filter(
     (c) =>
@@ -496,7 +496,7 @@ export function ConversationList({
                   </label>
                 )}
                 {/* Como antes: sin ninguna, la casilla no aparece (salvo que esté marcada). */}
-                {espera && (esperando.length > 0 || soloEsperando) && (
+                {espera && (sinContestar.length > 0 || soloEsperando) && (
                   <label className="flex cursor-pointer items-center gap-2 text-[13px]">
                     <input
                       type="checkbox"
@@ -505,7 +505,7 @@ export function ConversationList({
                       className="h-4 w-4 accent-[var(--accent)]"
                     />
                     <span className="flex-1">Esperando a una persona</span>
-                    <span className="font-mono text-[11px] text-text-3">{esperando.length}</span>
+                    <span className="font-mono text-[11px] text-text-3">{sinContestar.length}</span>
                   </label>
                 )}
                 {(venciendo.length > 0 || soloPorVencer) && (
@@ -675,7 +675,7 @@ export function ConversationList({
                       </span>
                       <span className="mt-1.5 flex flex-wrap items-center gap-1.5">
                         {espera && (
-                          <ChipEspera dto={espera.conversaciones[c.id]} minutosDueno={espera.minutosDueno} ahora={ahora} />
+                          <ChipEspera dto={espera.conversaciones[c.id]} minutosDueno={espera.minutosDueno} ahora={ahoraEspera} />
                         )}
                         {termometro && (
                           <ChipsTermometro dto={termometro.conversaciones[c.id]} etiquetas={termometro.etiquetas} />
