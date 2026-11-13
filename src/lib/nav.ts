@@ -107,7 +107,10 @@ export function settingsSections({
   tiktok = false,
   api = false,
   seguimiento = false,
+  cuenta = false,
 }: {
+  /** Módulo de la agencia: «Tu cuenta → Contraseña» (el layout de Ajustes la enciende siempre). */
+  cuenta?: boolean;
   /** Módulo de la agencia: «Seguimiento» solo con la bandera SEGUIMIENTO_AUTOMATICO. */
   seguimiento?: boolean;
   agenda?: boolean;
@@ -151,11 +154,15 @@ export function settingsSections({
   // 069 — llaves de la API, el MCP y las apps conectadas (claude.ai, ChatGPT…).
   if (api) negocio.push({ href: "/settings/api", label: "API y MCP" });
 
-  return [
+  const secciones: SettingsSection[] = [
     { title: "Canales", links: canales },
     { title: "Agente", links: agente },
     { title: "Negocio", links: negocio },
   ];
+  if (cuenta) {
+    secciones.push({ title: "Tu cuenta", links: [{ href: "/settings/cuenta", label: "Contraseña" }] });
+  }
+  return secciones;
 }
 
 /** Activa si la ruta es la entrada o cuelga de ella (`/inbox/cv_123`). */
