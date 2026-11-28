@@ -160,7 +160,6 @@ describe("el evento de sesión de Meta", () => {
       setup: {},
       featureType: "whatsapp_business_app_onboarding",
       sessionInfoVersion: "3",
-      version: "v4",
     });
     expect(opcionesDeInit("1715957376325225", "v25.0")).toMatchObject({
       appId: "1715957376325225",
