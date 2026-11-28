@@ -18,6 +18,9 @@ import {
   type ResolvedIdentity,
 } from "@/server/inbox/identity";
 import { applyStatusUpdate } from "@/server/inbox/status";
+// Módulo de la agencia — contador de mensajes y costo de Meta.
+import { contadorEnabled } from "@/server/contador-mensajes/flag";
+import { registrarAvisoDeMeta } from "@/server/contador-mensajes/store";
 import {
   anuncioDeWhatsapp,
   type AnuncioDeOrigen,
@@ -337,6 +340,8 @@ export async function processMessagesValue(value: WebhookValue): Promise<void> {
 
   for (const status of value.statuses ?? []) {
     await applyStatusUpdate(organizationId, status);
+    // Módulo de la agencia: lo que Meta dice del cobro de ese mensaje. Nunca lanza.
+    if (contadorEnabled()) await registrarAvisoDeMeta(organizationId, status);
   }
 
   for (const msg of value.messages ?? []) {

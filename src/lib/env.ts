@@ -43,6 +43,21 @@ export const envSchema = z.object({
   // conversacion, no se le reporta nada a Meta y la superficie da 404.
   // Ej.: ATRIBUCION=on
   ATRIBUCION: z.string().optional(),
+  // Módulos de la agencia (barbería). Todos apagados por defecto; "on" los
+  // enciende. Sus tablas se crean solas la primera vez.
+  // Contador de mensajes de WhatsApp y costo de Meta (Resultados → Mensajes).
+  CONTADOR_MENSAJES: z.string().optional(),
+  // Recordatorios de cita por WhatsApp.
+  RECORDATORIOS_CITAS: z.string().optional(),
+  // «Vuelve por tu corte»: seguimiento automático con plantilla.
+  SEGUIMIENTO_AUTOMATICO: z.string().optional(),
+  // Paso a persona: pausar la IA cuando contesta una persona, aviso si el
+  // cliente espera de más y resumen del chat para quien atiende.
+  PAUSAR_IA_AL_RESPONDER: z.string().optional(),
+  ESPERA_HUMANO: z.string().optional(),
+  RESUMEN_TRASPASO: z.string().optional(),
+  // Caja y comisiones por barbero.
+  CAJA: z.string().optional(),
   // 069: API publica v1 (/api/v1/*), su MCP y el OAuth para conectarlo desde
   // claude.ai o ChatGPT. Apagada por defecto: sin ella toda esa superficie y
   // Ajustes -> API responden 404. Ej.: API_V1=on

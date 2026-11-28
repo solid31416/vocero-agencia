@@ -17,5 +17,8 @@ export async function register(): Promise<void> {
     await encryptLegacySecrets();
     resumeDispatch();
     resumeWebhooks();
+    // Módulo de la agencia: contador de mensajes y costo de Meta (CONTADOR_MENSAJES).
+    const { iniciarContador } = await import("./server/contador-mensajes/worker");
+    iniciarContador();
   }
 }
