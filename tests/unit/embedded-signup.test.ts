@@ -138,6 +138,24 @@ describe("el evento de sesión de Meta", () => {
     ).toEqual({ kind: "coexistence", wabaId: "1", phoneNumberId: "555" });
     // Sin WABA no hay a qué conectar: error que se puede repetir.
     expect(leerEventoDeAlta(FB, ev("FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING", {}))).toMatchObject({ kind: "error" });
+    // v5: `messaging_account_ids` reemplaza a `waba_id`; `is_on_biz_app` marca la coexistencia.
+    expect(
+      leerEventoDeAlta(
+        FB,
+        ev("FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING", {
+          messaging_account_ids: ["77"],
+          primary_waac_ids: [],
+          is_on_biz_app: true,
+          phone_number_id: "555",
+        })
+      )
+    ).toEqual({ kind: "coexistence", wabaId: "77", phoneNumberId: "555" });
+    expect(
+      leerEventoDeAlta(FB, ev("FINISH", { messaging_account_ids: ["77"], is_on_biz_app: true }))
+    ).toEqual({ kind: "coexistence", wabaId: "77", phoneNumberId: null });
+    expect(
+      leerEventoDeAlta(FB, ev("FINISH", { messaging_account_ids: ["77"], is_on_biz_app: false, phone_number_id: "9" }))
+    ).toEqual({ kind: "finish", wabaId: "77", phoneNumberId: "9" });
   });
 
   it("ignora otros orígenes, otros mensajes y IDs que no son números", () => {
@@ -156,10 +174,10 @@ describe("el evento de sesión de Meta", () => {
       extras: { setup: {}, sessionInfoVersion: "3", version: "v4" },
     });
     // Coexistencia: la ventana de Meta ofrece el número de la app del teléfono.
+    // v5: conectar la app de WhatsApp Business viene encendido por defecto.
     expect(opcionesDeLogin("998877", { coexistencia: true }).extras).toEqual({
       setup: {},
-      featureType: "whatsapp_business_app_onboarding",
-      sessionInfoVersion: "3",
+      version: "v5",
     });
     expect(opcionesDeInit("1715957376325225", "v25.0")).toMatchObject({
       appId: "1715957376325225",

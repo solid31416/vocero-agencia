@@ -24,6 +24,9 @@ const eventoSchema = z.object({
   data: z
     .looseObject({
       waba_id: id.optional(),
+      // v5: la «messaging account» reemplaza a `waba_id` (es la WABA).
+      messaging_account_ids: z.array(id).optional(),
+      is_on_biz_app: z.boolean().optional(),
       phone_number_id: id.optional(),
       error_message: z.string().optional(),
     })
@@ -51,14 +54,16 @@ export function leerEventoDeAlta(origin: string, raw: unknown): EventoDeAlta | n
   const { event, data } = parsed.data;
   if (event === "CANCEL") return { kind: "cancel" };
   if (event === "ERROR") return { kind: "error", message: data?.error_message ?? null };
-  if (event === "FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING") {
-    if (!data?.waba_id) {
+  // v3/v4 mandan `waba_id`; v5 manda `messaging_account_ids`.
+  const wabaId = data?.waba_id ?? data?.messaging_account_ids?.[0] ?? null;
+  if (event === "FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING" || (event === "FINISH" && data?.is_on_biz_app)) {
+    if (!wabaId) {
       return { kind: "error", message: "Meta no dijo qué cuenta de WhatsApp se conectó" };
     }
-    return { kind: "coexistence", wabaId: data.waba_id, phoneNumberId: data.phone_number_id ?? null };
+    return { kind: "coexistence", wabaId, phoneNumberId: data?.phone_number_id ?? null };
   }
-  if ((event === "FINISH" || event === "FINISH_ONLY_WABA") && data?.waba_id) {
-    return { kind: "finish", wabaId: data.waba_id, phoneNumberId: data.phone_number_id ?? null };
+  if ((event === "FINISH" || event === "FINISH_ONLY_WABA") && wabaId) {
+    return { kind: "finish", wabaId, phoneNumberId: data?.phone_number_id ?? null };
   }
   return null;
 }
@@ -77,11 +82,12 @@ export function opcionesDeLogin(configId: string, opts: { coexistencia?: boolean
     config_id: configId,
     response_type: "code",
     override_default_response_type: true,
-    // Coexistencia: tal cual el ejemplo de Meta, sin `version`. Con
-    // `version: "v4"` la ventana salía en el flujo normal (número nuevo por
-    // SMS) y nunca ofrecía conectar la app del teléfono.
+    // Coexistencia: v5 (20-oct-2026), donde conectar la app de WhatsApp
+    // Business viene encendido por defecto. En v4 con `featureType` la
+    // ventana seguía en el flujo normal (número nuevo por SMS). v5 avisa
+    // con `messaging_account_ids` en vez de `waba_id` (ver `leerEventoDeAlta`).
     extras: opts.coexistencia
-      ? { setup: {}, featureType: "whatsapp_business_app_onboarding", sessionInfoVersion: "3" }
+      ? { setup: {}, version: "v5" }
       : { setup: {}, sessionInfoVersion: "3", version: "v4" },
   };
 }
