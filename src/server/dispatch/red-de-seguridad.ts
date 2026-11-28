@@ -287,6 +287,10 @@ async function traspasar(organizationId: string, conversationId: string, ahora: 
     type: "conversation.updated",
     data: { conversation: { id: conversationId, handoffReason: "sin_respuesta" } },
   });
+  // Módulo de la agencia: el resumen para quien atiende (import diferido: sin ciclos).
+  void import("@/server/resumen-traspaso/generar").then((m) =>
+    m.dispararResumen(organizationId, conversationId, "sin_respuesta", { avisar: true })
+  );
   return true;
 }
 

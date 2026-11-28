@@ -463,4 +463,8 @@ export async function pasarAHumano(
     type: "conversation.updated",
     data: { conversation: { id: conversationId, handoffReason: "error" } },
   });
+  // Módulo de la agencia: el resumen para quien atiende (import diferido: sin ciclos).
+  void import("@/server/resumen-traspaso/generar").then((m) =>
+    m.dispararResumen(organizationId, conversationId, "error", { avisar: true })
+  );
 }

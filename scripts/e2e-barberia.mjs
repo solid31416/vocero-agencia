@@ -348,12 +348,14 @@ async function main() {
           from: LEAD,
           name: "Cliente barbería",
           waMessageId: `wamid.e2e.barb.confirmo.${CORRIDA}`,
+          type: "interactive",
           interactive: { type: "button_reply", button_reply: { id: idConfirmo, title: "Confirmo" } },
         },
       });
       const confirmo = await until(async () => {
         const envios = (await api("/api/settings/recordatorios")).json?.envios ?? [];
-        return envios.some((e) => e.respuesta === "confirmo");
+        const envioId = idConfirmo.split(":")[2];
+        return envios.some((e) => e.id === envioId && e.respuesta === "confirmo");
       });
       ok("al tocar «Confirmo» queda anotado", Boolean(confirmo));
     }
@@ -460,13 +462,16 @@ async function main() {
     console.log("\n== Paso a persona: resumen para quien atiende ==");
     const put = await api("/api/settings/resumen-traspaso", { method: "PUT", body: { activo: true, avisarDueno: false, telefonoDueno: "" } });
     ok("se enciende el resumen", put.status === 200, `status=${put.status} ${JSON.stringify(put.json)}`);
+    // Arranca con la IA encendida (una corrida anterior pudo dejarla traspasada).
+    await api(`/api/conversations/${conv.id}`, { method: "PATCH", body: { reactivate: true } });
     const h = await bot("/api/bot/handoff", { method: "POST", body: { conversationId: conv.id, reason: "solicitud_cliente" } });
     ok("el agente pasa la conversación a una persona", h.status === 200, `status=${h.status} ${JSON.stringify(h.json)}`);
-    const res = await until(async () => {
-      const g = await api(`/api/conversations/${conv.id}/resumen`);
-      return g.json?.resumen ? g : null;
+    let res = null;
+    await until(async () => {
+      res = (await api(`/api/conversations/${conv.id}/resumen`)).json;
+      return res?.resumen;
     }, 30000);
-    ok("se arma el resumen solo, arriba del chat", Boolean(res?.json?.resumen?.resumen), JSON.stringify(res?.json ?? null));
+    ok("se arma el resumen solo, arriba del chat", Boolean(res?.resumen?.resumen?.quiere), JSON.stringify(res));
     await api(`/api/conversations/${conv.id}`, { method: "PATCH", body: { reactivate: true } });
   }
 

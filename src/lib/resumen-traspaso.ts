@@ -61,6 +61,7 @@ export const MOTIVO_TEXTO: Record<string, string> = {
   cliente: "El cliente pidió hablar con una persona",
   modelo: "El agente decidió pasarla a una persona",
   error: "El agente tuvo un problema y la pasó",
+  sin_respuesta: "El agente no contestó a tiempo",
   ventana: "Se cerró la ventana de 24 h",
   hostilidad: "El cliente se molestó",
   manual: "Una persona pausó la IA",

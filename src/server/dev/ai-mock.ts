@@ -120,6 +120,17 @@ export function aiMockCompletion(messages: InMessage[]): string {
     return JSON.stringify({ veredicto: "verde", hallazgos: [] });
   }
 
+  // Módulo de la agencia — el resumen para quien atiende: un JSON fijo.
+  if (system.includes("necesita entenderla en 10 segundos")) {
+    return JSON.stringify({
+      quien: "Cliente de prueba",
+      quiere: "Agendar un corte",
+      yaSeDijo: "Se le ofrecieron horarios",
+      falta: "Confirmarle la hora",
+      animo: "Tranquilo",
+    });
+  }
+
   // 036 — Lo demás es un cerebro pensando por `/api/bot/llm`: texto de eco,
   // determinista. El agente que contestaba con acciones JSON ya no existe.
   return `Respuesta de prueba sobre: ${lastUser.slice(0, 80)}`;
