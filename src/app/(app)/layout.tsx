@@ -15,6 +15,7 @@ import { AvisoIaBanner } from "@/components/avisos/aviso-ia";
 // Módulo de la agencia — contador de mensajes (CONTADOR_MENSAJES).
 import { AvisoMensajesBanner } from "@/components/avisos/aviso-mensajes";
 import { avisoEsperandoDeCookie, ESPERANDO_COOKIE } from "@/lib/esperando";
+import { cajaEnabled } from "@/server/caja/flag";
 
 export default async function AppLayout({
   children,
@@ -48,6 +49,7 @@ export default async function AppLayout({
       // prop, igual que los canales de la Bandeja. El nav es un componente de
       // cliente: no puede —ni debe— leer variables de entorno.
       agenda={agendaEnabled()}
+      caja={cajaEnabled()}
       kicker={navKicker([...enabledChannels()])}
       aviso={
         <>

@@ -33,6 +33,7 @@ export function AppShell({
   apariencia,
   commit,
   agenda = false,
+  caja = false,
   kicker,
   aviso = null,
   esperando = null,
@@ -46,6 +47,8 @@ export function AppShell({
   commit?: ResolvedCommit;
   /** 015 — ¿esta instancia tiene agenda? Lo decide el servidor. */
   agenda?: boolean;
+  /** Barbería — ¿hay Caja (bandera CAJA)? */
+  caja?: boolean;
   /** 028 — La etiqueta bajo el logo (`navKicker`). */
   kicker?: string;
   /**
@@ -103,6 +106,7 @@ export function AppShell({
         role={role}
         apariencia={apariencia}
         agenda={agenda}
+        caja={caja}
         kicker={kicker}
         open={navOpen}
         onClose={() => setNavOpen(false)}

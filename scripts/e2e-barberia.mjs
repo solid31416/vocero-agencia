@@ -27,6 +27,7 @@ const TZ = "America/Mexico_City";
 const PN = "PN-E2E-BARB";
 const CORRIDA = Date.now();
 const SHOTS = process.env.E2E_SHOTS_DIR ?? null;
+const encendido = (k) => /^(on|1|true|si|sí|yes)$/i.test((process.env[k] ?? "").trim());
 
 let failures = 0;
 let checks = 0;
@@ -111,6 +112,7 @@ const api = (path, opts) => call(path, opts);
 const bot = (path, opts) => call(path, opts, { "x-api-key": BOT_KEY });
 
 const created = [];
+const cobros = [];
 let sql = null;
 
 async function upsertPorNombre(lista, ruta, clave, body) {
@@ -311,6 +313,169 @@ async function main() {
   const tonoTras = (await disp(`&agendaId=${tono.id}`)).json?.slots ?? [];
   ok("un bloqueo solo de Toño le quita las 11:00", blkMemo.status === 201 && !tonoTras.some((s) => s.time === "11:00"), `status=${blkMemo.status} ${tonoTras.map((s) => s.time).join(",")}`);
 
+  // ───────────── Módulos de la barbería (cada uno solo si su bandera está encendida) ─────────────
+  if (!sql && process.env.DATABASE_URL) sql = postgres(process.env.DATABASE_URL, { max: 1, onnotice: () => {} });
+  const outbox = async () => (await api("/api/dev/wa-mock/outbox")).json?.outbox ?? [];
+
+  if (encendido("RECORDATORIOS_CITAS") && r2.status === 201) {
+    console.log("\n== Recordatorio de cita (con botones) ==");
+    // Un aviso que vence justo ahora para la cita de Toño a las 12:00.
+    const minutos = Math.ceil((Date.parse(s12tono.startUtc) - Date.now()) / 60000);
+    const put = await api("/api/settings/recordatorios", {
+      method: "PUT",
+      body: {
+        activo: true,
+        avisos: [minutos],
+        texto: "Hola {nombre} 💈 Te recordamos tu cita{servicio}{barbero} el {fecha} a las {hora}.",
+        plantillaId: null,
+        botones: true,
+      },
+    });
+    ok("se encienden los recordatorios", put.status === 200, `status=${put.status} ${JSON.stringify(put.json)}`);
+    const antes = (await outbox()).length;
+    const t = await api("/api/dev/tanda?que=recordatorios", { method: "POST" });
+    ok("la pasada manda el recordatorio", (t.json?.enviados ?? 0) >= 1, JSON.stringify(t.json));
+    const nuevos = (await outbox()).slice(antes);
+    const conBotones = nuevos.find((m) => m.type === "interactive" && JSON.stringify(m.body).includes("con Toño"));
+    ok("salió con botones y dice con quién", Boolean(conBotones), JSON.stringify(nuevos.map((m) => m.type)));
+    const idConfirmo = JSON.stringify(conBotones?.body ?? {}).match(/agcita:c:rec_[a-z0-9]+/)?.[0];
+    ok("trae el botón Confirmo", Boolean(idConfirmo));
+    if (idConfirmo) {
+      await api("/api/dev/wa-mock/inbound", {
+        method: "POST",
+        body: {
+          phoneNumberId: PN,
+          from: LEAD,
+          name: "Cliente barbería",
+          waMessageId: `wamid.e2e.barb.confirmo.${CORRIDA}`,
+          interactive: { type: "button_reply", button_reply: { id: idConfirmo, title: "Confirmo" } },
+        },
+      });
+      const confirmo = await until(async () => {
+        const envios = (await api("/api/settings/recordatorios")).json?.envios ?? [];
+        return envios.some((e) => e.respuesta === "confirmo");
+      });
+      ok("al tocar «Confirmo» queda anotado", Boolean(confirmo));
+    }
+    await api("/api/settings/recordatorios", { method: "PUT", body: { ...put.json?.config, activo: false } });
+  }
+
+  if (encendido("CAJA") && m1.status === 201) {
+    console.log("\n== Caja y comisiones ==");
+    const hoy = dayIn(Date.now());
+    const q = `/api/caja?from=${hoy}&to=${D}`;
+    // Cobros de corridas viejas en el rango, fuera: los totales son de esta corrida.
+    for (const c of (await api(q)).json?.cobros ?? []) await api(`/api/caja/cobros/${c.id}`, { method: "DELETE" });
+    let caja = await api(q);
+    ok("GET /api/caja responde", caja.status === 200, `status=${caja.status} ${JSON.stringify(caja.json)}`);
+    const m1id = m1.json.booking.id;
+    const pend = (caja.json?.porCobrar ?? []).find((p) => p.bookingId === m1id);
+    ok("la cita manual está por cobrar, con Memo y su precio", pend?.barbero === "Memo" && pend?.precioCents === 25000, JSON.stringify(pend ?? null));
+
+    const conf = await api("/api/caja/config", {
+      method: "PUT",
+      body: { comisionPorDefecto: 50, comisiones: { [tono.id]: 40 }, propinaAlBarbero: true },
+    });
+    ok("comisiones: 50% general y 40% para Toño", conf.status === 200, `status=${conf.status}`);
+
+    const c1 = await api("/api/caja/cobros", {
+      method: "POST",
+      body: { bookingId: m1id, montoCents: 25000, propinaCents: 5000, metodo: "efectivo" },
+    });
+    if (c1.status === 201) cobros.push(c1.json.cobro.id);
+    ok("cobrar la cita: toma barbero y servicio de la cita", c1.status === 201 && c1.json?.cobro?.barbero === "Memo" && c1.json?.cobro?.concepto === "Corte", `status=${c1.status} ${JSON.stringify(c1.json)}`);
+    const otra = await api("/api/caja/cobros", { method: "POST", body: { bookingId: m1id, montoCents: 25000, metodo: "efectivo" } });
+    if (otra.status === 201) cobros.push(otra.json.cobro.id);
+    ok("la misma cita no se cobra dos veces (409)", otra.status === 409, `status=${otra.status}`);
+    const c2 = await api("/api/caja/cobros", {
+      method: "POST",
+      body: { barberoId: tono.id, concepto: "Cera", montoCents: 12000, metodo: "tarjeta" },
+    });
+    if (c2.status === 201) cobros.push(c2.json.cobro.id);
+    ok("venta suelta de Toño", c2.status === 201, `status=${c2.status} ${JSON.stringify(c2.json)}`);
+    const mala = await api("/api/caja/cobros", { method: "POST", body: { montoCents: -5, metodo: "efectivo" } });
+    ok("un monto negativo se rechaza", mala.status === 400 || mala.status === 422, `status=${mala.status}`);
+
+    caja = await api(q);
+    const r = caja.json?.resumen;
+    const fila = (n) => r?.barberos?.find((f) => f.nombre === n);
+    ok("Memo: $250 de venta, $50 de propina, se le paga $175", fila("Memo")?.ventasCents === 25000 && fila("Memo")?.propinasCents === 5000 && fila("Memo")?.pagarCents === 17500, JSON.stringify(fila("Memo")));
+    ok("Toño al 40%: de $120 se le pagan $48", fila("Toño")?.pagarCents === 4800, JSON.stringify(fila("Toño")));
+    ok("totales: $420 cobrados ($300 efectivo, $120 tarjeta)", r?.totalCents === 42000 && r?.porMetodo?.efectivo === 30000 && r?.porMetodo?.tarjeta === 12000, JSON.stringify(r?.porMetodo));
+    ok("la cita cobrada ya no está por cobrar", !(caja.json?.porCobrar ?? []).some((p) => p.bookingId === m1id));
+    if (sql) {
+      const [b] = await sql`select status from booking where id = ${m1id}`;
+      ok("en la BD la cita quedó realizada", b?.status === "realizada", JSON.stringify(b));
+    }
+  }
+
+  if (encendido("VUELVE_POR_TU_CORTE") && sql) {
+    console.log("\n== Vuelve por tu corte ==");
+    const put = await api("/api/settings/vuelve", {
+      method: "PUT",
+      body: { activo: true, semanas: 3, texto: "Hola {nombre} 💈 ya van {semanas} semanas de tu último corte{barbero}. ¿Te apartamos lugar?", plantillaId: null },
+    });
+    ok("se enciende «Vuelve por tu corte» a las 3 semanas", put.status === 200, `status=${put.status} ${JSON.stringify(put.json)}`);
+
+    const OTRO = "5214627300002";
+    await api("/api/dev/wa-mock/inbound", {
+      method: "POST",
+      body: { phoneNumberId: PN, from: OTRO, name: "Beto Vuelve", text: "gracias, quedó bien", waMessageId: `wamid.e2e.barb.vuelve.${CORRIDA}` },
+    });
+    let conv2 = null;
+    await until(async () => {
+      conv2 = ((await api("/api/conversations")).json?.conversations ?? []).find((c) => c.contact?.phone === "524627300002") ?? null;
+      return conv2;
+    });
+    ok("hay conversación del cliente que no ha vuelto", Boolean(conv2));
+    if (conv2) {
+      const [{ organization_id: org }] = await sql`select organization_id from conversation where id = ${conv2.id}`;
+      const hace = new Date(Date.now() - (21 * 86400000 + 3600000));
+      const haceOtro = new Date(hace.getTime() - 60000);
+      const idVuelve = `bk_e2e_vuelve_${CORRIDA}`;
+      const idConCita = `bk_e2e_vuelve_b_${CORRIDA}`;
+      await sql`insert into booking (id, organization_id, kind, status, source, contact_id, conversation_id, scheduled_at, duration_minutes, barbero_id, servicio_id, is_test)
+                values (${idVuelve}, ${org}, 'session', 'realizada', 'manual', ${conv2.contact.id}, ${conv2.id}, ${hace}, 30, ${tono.id}, ${corte.id}, false)`;
+      // El primer cliente también se cortó hace 3 semanas, pero YA tiene cita mañana: a él no.
+      await sql`insert into booking (id, organization_id, kind, status, source, contact_id, conversation_id, scheduled_at, duration_minutes, is_test)
+                values (${idConCita}, ${org}, 'session', 'realizada', 'manual', ${conv.contact.id}, ${conv.id}, ${haceOtro}, 30, false)`;
+      created.push(idVuelve, idConCita);
+
+      const antes = (await outbox()).length;
+      const t = await api("/api/dev/tanda?que=vuelve", { method: "POST" });
+      ok("la pasada le escribe al que no ha vuelto", (t.json?.enviados ?? 0) >= 1, JSON.stringify(t.json));
+      const msj = (await outbox()).slice(antes).map((m) => JSON.stringify(m.body));
+      ok("el mensaje dice las semanas y con quién", msj.some((b) => b.includes("Beto") && b.includes("3 semanas de tu último corte con Toño")), msj.join(" | "));
+      const [{ n: alConCita }] = await sql`select count(*)::int as n from agencia_vuelve_envio where contact_id = ${conv.contact.id} and corte_en = ${haceOtro}`;
+      ok("al que ya tiene cita no se le escribe", alConCita === 0);
+      const envios = (await api("/api/settings/vuelve")).json?.envios ?? [];
+      ok("la bitácora lo muestra enviado", envios.some((e) => e.contacto === "Beto Vuelve" && e.estado === "enviado"), JSON.stringify(envios.slice(0, 2)));
+      const t2 = await api("/api/dev/tanda?que=vuelve", { method: "POST" });
+      ok("una segunda pasada no lo repite", t2.json?.enviados === 0, JSON.stringify(t2.json));
+    }
+    await api("/api/settings/vuelve", { method: "PUT", body: { ...put.json?.config, activo: false } });
+  }
+
+  if (encendido("RESUMEN_TRASPASO")) {
+    console.log("\n== Paso a persona: resumen para quien atiende ==");
+    const put = await api("/api/settings/resumen-traspaso", { method: "PUT", body: { activo: true, avisarDueno: false, telefonoDueno: "" } });
+    ok("se enciende el resumen", put.status === 200, `status=${put.status} ${JSON.stringify(put.json)}`);
+    const h = await bot("/api/bot/handoff", { method: "POST", body: { conversationId: conv.id, reason: "solicitud_cliente" } });
+    ok("el agente pasa la conversación a una persona", h.status === 200, `status=${h.status} ${JSON.stringify(h.json)}`);
+    const res = await until(async () => {
+      const g = await api(`/api/conversations/${conv.id}/resumen`);
+      return g.json?.resumen ? g : null;
+    }, 30000);
+    ok("se arma el resumen solo, arriba del chat", Boolean(res?.json?.resumen?.resumen), JSON.stringify(res?.json ?? null));
+    await api(`/api/conversations/${conv.id}`, { method: "PATCH", body: { reactivate: true } });
+  }
+
+  if (encendido("CONTADOR_MENSAJES")) {
+    console.log("\n== Contador de mensajes ==");
+    const m = await api("/api/results/mensajes");
+    ok("Resultados → Mensajes responde", m.status === 200, `status=${m.status}`);
+  }
+
   console.log("\n== UI ==");
   const page = await ctx.newPage();
   await page.goto(`${BASE}/inbox`, { waitUntil: "domcontentloaded" });
@@ -339,6 +504,18 @@ async function main() {
     ok("«Nueva cita» abre el diálogo con barbero y servicio", await until(async () => (await dialogo.count()) > 0 && (await dialogo.getByText(/El que esté libre/).count()) > 0));
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/nueva-cita.png` });
   }
+
+  if (encendido("CAJA")) {
+    await page.goto(`${BASE}/caja`, { waitUntil: "domcontentloaded" });
+    ok("el menú tiene Caja", await until(async () => (await page.locator('a[href="/caja"]').count()) > 0));
+    ok("la Caja muestra el corte por barbero", await until(async () => (await page.locator('[data-barbero="Memo"]').count()) > 0));
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/caja.png`, fullPage: true });
+  }
+  if (encendido("VUELVE_POR_TU_CORTE")) {
+    await page.goto(`${BASE}/settings/calendar`, { waitUntil: "domcontentloaded" });
+    ok("Ajustes → Horario tiene «Vuelve por tu corte»", await until(async () => (await page.locator("[data-vuelve]").count()) > 0));
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/vuelve.png`, fullPage: true });
+  }
 }
 
 try {
@@ -347,7 +524,10 @@ try {
   failures++;
   console.log(`  FAIL excepción: ${err?.stack ?? err}`);
 } finally {
+  for (const id of cobros) await api(`/api/caja/cobros/${id}`, { method: "DELETE" });
   await Promise.all(created.map((id) => api(`/api/bookings/${id}`, { method: "PATCH", body: { action: "cancel" } })));
+  // Las cobradas (realizadas) o las de hace semanas pueden no cancelarse por la API: que no estorben a la siguiente corrida.
+  if (sql && created.length) await sql`update booking set status = 'cancelada' where id in ${sql(created)}`.catch(() => {});
   await sql?.end().catch(() => {});
   await browser.close();
   console.log(`\n${checks - failures}/${checks} comprobaciones OK`);
