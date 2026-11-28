@@ -14,10 +14,16 @@ import { webhookUrl, webhookVerifyToken } from "@/server/whatsapp/webhook-url";
 /**
  * 066 — «Conectar con Meta» (Embedded Signup v4), del lado del servidor.
  *
- * Puerto de la spec 104 del fork de un cliente, sin la coexistencia:
+ * Puerto de la spec 104 del fork de un cliente:
  *
  *   canje del `code` → número de la WABA → registro con PIN →
  *   credenciales cifradas → webhook (cuenta de WhatsApp, de mensajes y número)
+ *
+ * TrevinoAI — coexistencia (el número sigue en la app de WhatsApp Business):
+ * NO se registra (Meta: «skip the phone number registration step, as the
+ * number is already registered») y, ya con el webhook puesto, se piden una
+ * sola vez los contactos y el historial (`smb_app_data`). Meta da 24 h para
+ * pedirlos y no deja repetirlo sin desconectar y volver a conectar.
  *
  * Regla de esta frontera: ni el `code`, ni el token, ni el secreto, ni el
  * error crudo de Meta salen de aquí. Todo fallo es un `EmbeddedSignupError`
@@ -235,6 +241,37 @@ export async function registrarNumero(
   return true;
 }
 
+/**
+ * Coexistencia: pide a Meta los contactos (`smb_app_state_sync`) y el
+ * historial (`history`) de la app del teléfono. Llegan después por webhook
+ * (`coexistencia.ts`). Cada uno se puede pedir UNA vez; un fallo aquí no
+ * deshace la conexión, se informa.
+ */
+export async function pedirSincronizacion(
+  token: string,
+  phoneNumberId: string
+): Promise<{ contactos: boolean; historial: boolean }> {
+  const pedir = async (syncType: "smb_app_state_sync" | "history") => {
+    try {
+      const r = await graphRequest<{ request_id?: string }>(`${phoneNumberId}/smb_app_data`, {
+        token,
+        method: "POST",
+        body: { messaging_product: "whatsapp", sync_type: syncType },
+      });
+      console.log(`[coexistencia] ${syncType} pedido (request_id ${r.request_id ?? "?"})`);
+      return true;
+    } catch (err) {
+      const detalle = err instanceof MetaApiError ? `${err.status}` : "sin respuesta";
+      console.warn(`[coexistencia] Meta no aceptó ${syncType} (${detalle})`);
+      return false;
+    }
+  };
+  // Primero los contactos: así el historial ya encuentra los nombres.
+  const contactos = await pedir("smb_app_state_sync");
+  const historial = await pedir("history");
+  return { contactos, historial };
+}
+
 export type ResultadoAlta = {
   displayPhoneNumber: string;
   wabaId: string;
@@ -248,6 +285,8 @@ export type ResultadoAlta = {
    */
   generatedPin?: string;
   webhook: WebhookRegistration;
+  /** Coexistencia: si Meta aceptó mandar contactos e historial. */
+  coexistencia?: { contactos: boolean; historial: boolean };
 };
 
 export async function completarAltaEmbebida(input: {
@@ -257,11 +296,13 @@ export async function completarAltaEmbebida(input: {
   phoneNumberId: string | null;
   /** El PIN que ya tenía el número; sin él, se genera uno. */
   pin: string | null;
+  /** El número sigue en la app de WhatsApp Business (no se registra). */
+  coexistencia?: boolean;
 }): Promise<ResultadoAlta> {
   const token = await canjearCodigo(input.code);
   const numero = await resolverNumero(token, input.wabaId, input.phoneNumberId);
   const pin = input.pin ?? generarPin();
-  const registered = await registrarNumero(token, numero, pin);
+  const registered = input.coexistencia ? false : await registrarNumero(token, numero, pin);
 
   // 065 — Best-effort: sin ella, el dueño la escribe en el formulario manual.
   const messagingAccountId = await descubrirCuentaDeMensajes(input.wabaId, token);
@@ -285,6 +326,11 @@ export async function completarAltaEmbebida(input: {
     messagingAccountId,
   });
 
+  // Con el webhook ya puesto, para que lo que mande Meta tenga a dónde llegar.
+  const coexistencia = input.coexistencia
+    ? await pedirSincronizacion(token, numero.id)
+    : undefined;
+
   return {
     displayPhoneNumber: numero.display_phone_number!,
     wabaId: input.wabaId,
@@ -293,5 +339,6 @@ export async function completarAltaEmbebida(input: {
     registered,
     ...(registered && !input.pin ? { generatedPin: pin } : {}),
     webhook,
+    ...(coexistencia ? { coexistencia } : {}),
   };
 }

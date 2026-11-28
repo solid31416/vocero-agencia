@@ -15,6 +15,10 @@ import { leerEventoDeAlta, opcionesDeInit, opcionesDeLogin } from "@/lib/meta/si
  * Sin la app configurada en la instancia (GET 404) no se dibuja nada: queda
  * el alta manual de siempre (CA-1).
  *
+ * TrevinoAI — dos botones: el de siempre (el número pasa completo a la API)
+ * y «Conectar mi WhatsApp Business» (coexistencia: el número sigue en la app
+ * del teléfono, sin PIN, y llegan los contactos y el historial).
+ *
  * El popup tiene que abrirse DIRECTO en el clic: un `await` antes y el
  * navegador lo bloquea. Por eso todo lo que necesita `FB.login` se carga al
  * montar, no al pulsar.
@@ -33,14 +37,16 @@ type Facebook = {
 };
 type Pendiente = {
   pin: string | null;
+  coexistencia: boolean;
   code?: string;
-  evento?: { wabaId: string; phoneNumberId: string | null };
+  evento?: { wabaId: string; phoneNumberId: string | null; coexistencia: boolean };
   enviando: boolean;
 };
 export type ResultadoEmbebido = {
   displayPhoneNumber: string;
   generatedPin?: string;
   webhook: unknown;
+  coexistencia?: { contactos: boolean; historial: boolean };
 };
 
 const fb = () => (window as Window & { FB?: Facebook }).FB;
@@ -96,7 +102,8 @@ export function EmbeddedSignup({
           code: p.code,
           wabaId: p.evento.wabaId,
           phoneNumberId: p.evento.phoneNumberId,
-          pin: p.pin,
+          pin: p.evento.coexistencia ? null : p.pin,
+          coexistencia: p.evento.coexistencia,
         }),
         signal: AbortSignal.timeout(120_000),
       });
@@ -129,12 +136,12 @@ export function EmbeddedSignup({
       if (e.kind === "error") {
         return fallar(`Meta reportó un error${e.message ? `: ${e.message}` : ""}. Puedes volver a intentarlo.`);
       }
-      if (e.kind === "coexistence") {
-        return fallar(
-          "En Meta se eligió conectar la app de WhatsApp Business del teléfono (coexistencia), que esta versión no admite. No se guardó nada."
-        );
-      }
-      activo.current.evento = { wabaId: e.wabaId, phoneNumberId: e.phoneNumberId };
+      activo.current.evento = {
+        wabaId: e.wabaId,
+        phoneNumberId: e.phoneNumberId,
+        // Meta puede ofrecer la app del teléfono aunque no se pidiera: manda el evento.
+        coexistencia: e.kind === "coexistence",
+      };
       void enviar();
     };
     window.addEventListener("message", recibir);
@@ -150,10 +157,10 @@ export function EmbeddedSignup({
 
   const pinValido = pin === "" || /^\d{6}$/.test(pin);
 
-  function lanzar() {
+  function lanzar(coexistencia: boolean) {
     const f = fb();
-    if (!f || !config?.configId || !pinValido || activo.current) return;
-    const p: Pendiente = { pin: pin || null, enviando: false };
+    if (!f || !config?.configId || (!coexistencia && !pinValido) || activo.current) return;
+    const p: Pendiente = { pin: coexistencia ? null : pin || null, coexistencia, enviando: false };
     activo.current = p;
     setBusy(true);
     setError("");
@@ -168,7 +175,7 @@ export function EmbeddedSignup({
         if (!r.authResponse?.code) return fallar("Meta no autorizó la conexión. Puedes volver a intentarlo.");
         p.code = r.authResponse.code;
         void enviar();
-      }, opcionesDeLogin(config.configId));
+      }, opcionesDeLogin(config.configId, { coexistencia }));
     } catch {
       fallar("No se pudo abrir Meta. Permite las ventanas emergentes y vuelve a intentarlo.");
     }
@@ -225,9 +232,20 @@ export function EmbeddedSignup({
               </p>
             </div>
 
-            <Button disabled={!sdk || busy || !pinValido} onClick={lanzar}>
-              {busy ? "Completando la conexión…" : "Conectar con Meta"}
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <Button disabled={!sdk || busy} onClick={() => lanzar(true)}>
+                {busy ? "Completando la conexión…" : "Conectar mi WhatsApp Business"}
+              </Button>
+              <Button variant="outline" disabled={!sdk || busy || !pinValido} onClick={() => lanzar(false)}>
+                Conectar un número solo para la API
+              </Button>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              <b>Conectar mi WhatsApp Business</b>: el número sigue en la app de tu
+              celular y contestas desde los dos lados; Meta te pide escanear un QR con
+              la app. Trae tus contactos y hasta 6 meses de chats (no los grupos).
+              El PIN de arriba solo aplica al número solo para la API.
+            </p>
           </>
         )}
 
@@ -242,8 +260,21 @@ export function EmbeddedSignup({
             className="space-y-2 rounded-lg border border-success-soft bg-success-tint p-3 text-success-text"
           >
             <p className="flex items-start gap-2">
-              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" /> Conectado {exito.displayPhoneNumber}.
+              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" /> Conectado {exito.displayPhoneNumber}
+              {exito.coexistencia ? " sin sacarlo de la app de WhatsApp Business." : "."}
             </p>
+            {exito.coexistencia && (
+              <p className="text-xs">
+                {exito.coexistencia.contactos && exito.coexistencia.historial
+                  ? "Tus contactos y chats van llegando en los próximos minutos. Deja la app abierta en el celular mientras tanto."
+                  : `Meta no aceptó traer ${[
+                      !exito.coexistencia.contactos && "los contactos",
+                      !exito.coexistencia.historial && "el historial",
+                    ]
+                      .filter(Boolean)
+                      .join(" ni ")}. Los mensajes nuevos sí llegan; para reintentarlo hay que desconectar y volver a conectar antes de 24 h.`}
+              </p>
+            )}
             {exito.generatedPin && (
               <p className="flex items-start gap-2">
                 <KeyRound className="mt-0.5 h-4 w-4 shrink-0" />

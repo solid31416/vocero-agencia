@@ -156,6 +156,31 @@ export type WebhookValue = {
   message_template_language?: string;
   message_template_id?: number | string;
   reason?: string | null;
+  /** TrevinoAI — coexistencia: historial de la app del teléfono (`history`). */
+  history?: WebhookHistoryChunk[];
+  /** TrevinoAI — coexistencia: contactos de la app del teléfono (`smb_app_state_sync`). */
+  state_sync?: WebhookStateSync[];
+  /** TrevinoAI — `account_update`: p. ej. PARTNER_REMOVED con su motivo. */
+  disconnection_info?: { reason?: string; initiated_by?: string };
+};
+
+/** Un bloque del historial: fase (0 = día 0-1, 1 = 1-90, 2 = 90-180) y avance. */
+export type WebhookHistoryChunk = {
+  metadata?: { phase?: number; chunk_order?: number; progress?: number };
+  threads?: {
+    id?: string;
+    context?: { wa_id?: string; user_id?: string };
+    messages?: (WebhookMessage & { history_context?: { status?: string } })[];
+  }[];
+  /** 2593109 = el negocio no quiso compartir el historial. */
+  errors?: { code?: number; title?: string; message?: string }[];
+};
+
+export type WebhookStateSync = {
+  type?: string;
+  action?: "add" | "remove" | string;
+  contact?: { full_name?: string; first_name?: string; phone_number?: string; user_id?: string };
+  metadata?: { timestamp?: string };
 };
 
 export type WebhookChange = { field?: string; value?: WebhookValue };

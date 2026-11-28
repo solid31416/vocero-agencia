@@ -1,5 +1,10 @@
 import type { WebhookPayload } from "@/server/inbox/webhook";
 import { processEchoesValue, processMessagesValue } from "@/server/inbox/ingest";
+import {
+  processAccountUpdate,
+  processHistoryValue,
+  processStateSyncValue,
+} from "@/server/inbox/coexistencia";
 import { processTemplateStatusValue } from "@/server/whatsapp/template-events";
 import { processMetaInstagramPayload } from "@/server/instagram/ingest";
 import { processMetaPagePayload } from "@/server/messenger/ingest";
@@ -46,6 +51,13 @@ async function procesarWhatsapp(payload: WebhookPayload): Promise<void> {
         await processEchoesValue(change.value);
       } else if (change.field === "message_template_status_update") {
         await processTemplateStatusValue(entry.id ?? null, change.value);
+      } else if (change.field === "history") {
+        // TrevinoAI — coexistencia: los chats previos de la app del teléfono.
+        await processHistoryValue(change.value);
+      } else if (change.field === "smb_app_state_sync") {
+        await processStateSyncValue(change.value);
+      } else if (change.field === "account_update") {
+        processAccountUpdate(entry.id ?? null, change.value);
       }
       // otros fields: ignorar sin error
     }

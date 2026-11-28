@@ -48,6 +48,8 @@ const inputSchema = z.object({
   phoneNumberId: id.nullable(),
   /** El PIN que ya tenía el número; `null` = que el servidor genere uno. */
   pin: z.string().regex(/^\d{6}$/).nullable(),
+  /** TrevinoAI — el número sigue en la app de WhatsApp Business. */
+  coexistencia: z.boolean().optional(),
 });
 
 export const POST = withPowerUser(async (session, req: Request) => {
@@ -67,9 +69,12 @@ export const POST = withPowerUser(async (session, req: Request) => {
   const body = await parseBody(req, inputSchema);
   if (!body.ok) return body.response;
   try {
+    const { coexistencia, ...datos } = body.data;
     const r = await completarAltaEmbebida({
       organizationId: session.organizationId,
-      ...body.data,
+      ...datos,
+      // En coexistencia no hay registro, así que tampoco PIN.
+      ...(coexistencia ? { coexistencia: true, pin: null } : {}),
     });
     return Response.json({ connected: true, ...r }, { headers: NO_STORE });
   } catch (err) {

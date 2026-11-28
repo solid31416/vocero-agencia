@@ -130,7 +130,14 @@ describe("el evento de sesión de Meta", () => {
     expect(leerEventoDeAlta(FB, ev("ERROR", { error_message: "falló" }))).toEqual({ kind: "error", message: "falló" });
     expect(leerEventoDeAlta(FB, ev("FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING", { waba_id: "1" }))).toEqual({
       kind: "coexistence",
+      wabaId: "1",
+      phoneNumberId: null,
     });
+    expect(
+      leerEventoDeAlta(FB, ev("FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING", { waba_id: "1", phone_number_id: "555" }))
+    ).toEqual({ kind: "coexistence", wabaId: "1", phoneNumberId: "555" });
+    // Sin WABA no hay a qué conectar: error que se puede repetir.
+    expect(leerEventoDeAlta(FB, ev("FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING", {}))).toMatchObject({ kind: "error" });
   });
 
   it("ignora otros orígenes, otros mensajes y IDs que no son números", () => {
@@ -147,6 +154,13 @@ describe("el evento de sesión de Meta", () => {
       response_type: "code",
       override_default_response_type: true,
       extras: { setup: {}, sessionInfoVersion: "3", version: "v4" },
+    });
+    // Coexistencia: la ventana de Meta ofrece el número de la app del teléfono.
+    expect(opcionesDeLogin("998877", { coexistencia: true }).extras).toEqual({
+      setup: {},
+      featureType: "whatsapp_business_app_onboarding",
+      sessionInfoVersion: "3",
+      version: "v4",
     });
     expect(opcionesDeInit("1715957376325225", "v25.0")).toMatchObject({
       appId: "1715957376325225",
@@ -250,6 +264,39 @@ describe("el alta en el servidor", () => {
     await expect(completarAltaEmbebida(input)).rejects.toMatchObject({ code: "migration_required" });
     expect(mocks.save).not.toHaveBeenCalled();
     expect(mocks.webhook).not.toHaveBeenCalled();
+  });
+
+  it("coexistencia: no registra ni pide PIN, guarda, pone el webhook y luego pide contactos e historial", async () => {
+    respond({ data: [numero("555", { status: "CONNECTED", platform_type: "CLOUD_API" })] });
+    respond({ messaging_product: "whatsapp", request_id: "r1" }); // smb_app_state_sync
+    respond({ messaging_product: "whatsapp", request_id: "r2" }); // history
+
+    const r = await completarAltaEmbebida({ ...input, coexistencia: true });
+
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(fetchMock.mock.calls.some(([u]) => String(u).includes("/register"))).toBe(false);
+    expect(graphCall(1)).toMatchObject({
+      url: expect.stringContaining("/555/smb_app_data"),
+      method: "POST",
+      body: { messaging_product: "whatsapp", sync_type: "smb_app_state_sync" },
+    });
+    expect(graphCall(2).body).toEqual({ messaging_product: "whatsapp", sync_type: "history" });
+    // El webhook va antes que la sincronización: lo que mande Meta tiene a dónde llegar.
+    expect(mocks.webhook.mock.invocationCallOrder[0]!).toBeLessThan(
+      fetchMock.mock.invocationCallOrder[1]!
+    );
+    expect(mocks.save).toHaveBeenCalledTimes(1);
+    expect(r).toMatchObject({ registered: false, coexistencia: { contactos: true, historial: true } });
+    expect(r.generatedPin).toBeUndefined();
+  });
+
+  it("coexistencia: si Meta rechaza el historial, la conexión queda y se informa", async () => {
+    respond({ data: [numero("555")] });
+    respond({ messaging_product: "whatsapp", request_id: "r1" });
+    respond({ error: { message: "already synced", code: 100 } }, 400);
+    const r = await completarAltaEmbebida({ ...input, coexistencia: true });
+    expect(mocks.save).toHaveBeenCalledTimes(1);
+    expect(r.coexistencia).toEqual({ contactos: true, historial: false });
   });
 
   it("si Meta no registra el número, no se guarda nada", async () => {
