@@ -117,8 +117,48 @@ del número. Guárdalo; Vocero no lo almacena.
 | Conectado, pero el webhook avisa de la Cuenta de mensajes | Meta no la reveló o el token no tiene acceso a ella: escribe su ID en el formulario manual y pulsa «Registrar en Meta» |
 | Popup bloqueado | Permite ventanas emergentes para el dominio de la instancia |
 
-La coexistencia (mantener el número en la app WhatsApp Business del teléfono)
-no está en esta versión; ver «Fuera de alcance» en la spec.
+## Coexistencia (TrevinoAI)
+
+Botón **«Conectar mi WhatsApp Business»**: el número sigue en la app de
+WhatsApp Business del teléfono y también entra al CRM. El otro botón
+(«Conectar un número solo para la API») es el alta de siempre.
+
+**En el panel de Meta**, además de lo de arriba, suscribe en *WhatsApp ›
+Configuración › Webhook* los campos `smb_message_echoes`, `history`,
+`smb_app_state_sync` y `account_update`.
+
+**Qué pasa al pulsar:**
+1. `FB.login` con `extras.featureType: "whatsapp_business_app_onboarding"`.
+   La ventana de Meta pide el número y muestra un QR que se escanea desde la
+   app del teléfono (WhatsApp Business 2.24.17 o más nueva).
+2. Llega `FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING` con la WABA (y a veces el
+   número). Se canjea el código igual que siempre.
+3. **No se registra el número ni hay PIN**: Meta lo prohíbe en coexistencia.
+4. Credenciales y webhook como en el alta normal.
+5. Con el webhook puesto, se piden **una sola vez** los contactos
+   (`smb_app_state_sync`) y el historial (`history`) con
+   `POST /{phone}/smb_app_data`. Meta da 24 h y no deja repetirlo sin
+   desconectar y volver a conectar.
+
+**Qué entra al CRM** (`src/server/inbox/coexistencia.ts`):
+- Contactos de la app: alta o nombre, sin abrir conversación. Un «remove»
+  no borra nada.
+- Historial: hasta 180 días de chats 1 a 1 (los grupos no vienen). Entra
+  como historia: no despierta al agente, no cuenta como no leído y no pausa
+  la IA. Los adjuntos de los últimos 14 días llegan después y se pegan al
+  mensaje que entró como `media_placeholder`.
+- Si el dueño no quiso compartir el historial, Meta manda el error 2593109;
+  queda en el log y solo llegan mensajes nuevos.
+- Lo que el dueño contesta desde el teléfono ya entraba como eco (008) y
+  pausa la IA en esa conversación.
+- `account_update` (PARTNER_REMOVED, ACCOUNT_OFFBOARDED…) queda en el log
+  con su motivo.
+
+**Límites de Meta:** 20 mensajes por segundo; en la app se apagan los
+mensajes temporales, «ver una vez», la ubicación en tiempo real y las
+listas de difusión (las que había quedan de solo lectura); se desvinculan
+los dispositivos acompañantes. El portafolio dueño de la app sigue sin
+aparecer en la ventana (ver arriba): el número va en otro portafolio.
 
 ---
 

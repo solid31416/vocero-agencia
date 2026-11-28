@@ -5,8 +5,9 @@ import { z } from "zod";
  * facebook.com) y las opciones de `FB.login`. Lo lee el navegador; vive en
  * `lib/` porque lo importan la tarjeta y las pruebas.
  *
- * Puerto de la spec 104 del fork de un cliente, sin la coexistencia: un
- * evento de coexistencia se reconoce para poder decir que no se admite.
+ * Puerto de la spec 104 del fork de un cliente. TrevinoAI — coexistencia:
+ * `FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING` (el número sigue en la app de
+ * WhatsApp Business del teléfono) trae la WABA y, a veces, el número.
  */
 
 const ORIGENES = new Set([
@@ -32,7 +33,7 @@ const eventoSchema = z.object({
 export type EventoDeAlta =
   | { kind: "cancel" }
   | { kind: "error"; message: string | null }
-  | { kind: "coexistence" }
+  | { kind: "coexistence"; wabaId: string; phoneNumberId: string | null }
   | { kind: "finish"; wabaId: string; phoneNumberId: string | null };
 
 export function leerEventoDeAlta(origin: string, raw: unknown): EventoDeAlta | null {
@@ -50,7 +51,12 @@ export function leerEventoDeAlta(origin: string, raw: unknown): EventoDeAlta | n
   const { event, data } = parsed.data;
   if (event === "CANCEL") return { kind: "cancel" };
   if (event === "ERROR") return { kind: "error", message: data?.error_message ?? null };
-  if (event === "FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING") return { kind: "coexistence" };
+  if (event === "FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING") {
+    if (!data?.waba_id) {
+      return { kind: "error", message: "Meta no dijo qué cuenta de WhatsApp se conectó" };
+    }
+    return { kind: "coexistence", wabaId: data.waba_id, phoneNumberId: data.phone_number_id ?? null };
+  }
   if ((event === "FINISH" || event === "FINISH_ONLY_WABA") && data?.waba_id) {
     return { kind: "finish", wabaId: data.waba_id, phoneNumberId: data.phone_number_id ?? null };
   }
@@ -61,13 +67,22 @@ export function leerEventoDeAlta(origin: string, raw: unknown): EventoDeAlta | n
  * Las opciones de `FB.login`: `config_id` en lugar de `scope`, el `code`
  * para canjearlo en el servidor y los `extras` de v4 (los que lanza la app
  * de referencia oficial de Meta).
+ *
+ * Coexistencia: `featureType: "whatsapp_business_app_onboarding"` hace que
+ * la ventana de Meta ofrezca conectar el número que ya vive en la app de
+ * WhatsApp Business (se escanea un QR desde el teléfono).
  */
-export function opcionesDeLogin(configId: string) {
+export function opcionesDeLogin(configId: string, opts: { coexistencia?: boolean } = {}) {
   return {
     config_id: configId,
     response_type: "code",
     override_default_response_type: true,
-    extras: { setup: {}, sessionInfoVersion: "3", version: "v4" },
+    extras: {
+      setup: {},
+      ...(opts.coexistencia ? { featureType: "whatsapp_business_app_onboarding" } : {}),
+      sessionInfoVersion: "3",
+      version: "v4",
+    },
   };
 }
 
