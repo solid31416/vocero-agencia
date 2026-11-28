@@ -23,5 +23,8 @@ export async function register(): Promise<void> {
     // Módulo de la agencia: recordatorios de cita (RECORDATORIOS_CITAS).
     const { iniciarRecordatorios } = await import("./server/recordatorios/worker");
     iniciarRecordatorios();
+    // Barbería: «Vuelve por tu corte» (VUELVE_POR_TU_CORTE).
+    const { iniciarVuelve } = await import("./server/vuelve/worker");
+    iniciarVuelve();
   }
 }

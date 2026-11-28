@@ -50,7 +50,7 @@ export const envSchema = z.object({
   // Recordatorios de cita por WhatsApp.
   RECORDATORIOS_CITAS: z.string().optional(),
   // «Vuelve por tu corte»: seguimiento automático con plantilla.
-  SEGUIMIENTO_AUTOMATICO: z.string().optional(),
+  VUELVE_POR_TU_CORTE: z.string().optional(),
   // Paso a persona: pausar la IA cuando contesta una persona, aviso si el
   // cliente espera de más y resumen del chat para quien atiende.
   PAUSAR_IA_AL_RESPONDER: z.string().optional(),
