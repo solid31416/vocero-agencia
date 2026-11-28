@@ -21,6 +21,10 @@ import { applyStatusUpdate } from "@/server/inbox/status";
 // Módulo de la agencia — contador de mensajes y costo de Meta.
 import { contadorEnabled } from "@/server/contador-mensajes/flag";
 import { registrarAvisoDeMeta } from "@/server/contador-mensajes/store";
+// Módulo de la agencia — recordatorios de cita (botones Confirmo/Reagendar/Cancelar).
+import { leerBotonCita } from "@/lib/recordatorios";
+import { recordatoriosEnabled } from "@/server/recordatorios/flag";
+import { atenderBotonDeCita } from "@/server/recordatorios/respuestas";
 import {
   anuncioDeWhatsapp,
   type AnuncioDeOrigen,
@@ -398,7 +402,12 @@ export async function processMessagesValue(value: WebhookValue): Promise<void> {
       );
       continue;
     }
-    await ingestInboundMessage({
+    // Módulo de la agencia: un botón del recordatorio de cita. Confirmo y
+    // Cancelar los atiende el CRM (no despiertan al agente); Reagendar, el agente.
+    const boton = recordatoriosEnabled()
+      ? leerBotonCita(msg.interactive?.button_reply?.id)
+      : null;
+    const guardado = await ingestInboundMessage({
       organizationId,
       identity: resolved,
       waMessageId: msg.id,
@@ -410,7 +419,11 @@ export async function processMessagesValue(value: WebhookValue): Promise<void> {
       // 018: normalizado aquí, en el adaptador del canal; la ingesta no sabe
       // de qué forma lo mandó Meta.
       anuncio: anuncioDeWhatsapp(msg.referral),
+      ...(boton && boton.accion !== "reagendar" ? { despertar: false } : {}),
     });
+    if (boton && guardado) {
+      await atenderBotonDeCita({ organizationId, waMessageId: msg.id, ...guardado, boton });
+    }
   }
 }
 
@@ -552,7 +565,7 @@ export async function ingestInboundMessage(input: {
    * leer. Por defecto, true.
    */
   despertar?: boolean;
-}): Promise<void> {
+}): Promise<{ conversationId: string; contactId: string } | null> {
   const db = getDb();
   const { organizationId } = input;
 
@@ -610,7 +623,9 @@ export async function ingestInboundMessage(input: {
     .onConflictDoNothing({ target: [schema.message.waMessageId] })
     .returning();
   const message = inserted[0];
-  if (!message) return; // duplicado
+  if (!message) return null; // duplicado
+  // Módulo de la agencia (recordatorios): quién escribió, para atender el botón.
+  const guardado = { conversationId: conversation.id, contactId: contact.id };
 
   const asset = input.media
     ? await attachMediaAsset(organizationId, message.id, input.media)
@@ -646,7 +661,7 @@ export async function ingestInboundMessage(input: {
 
   // 074: las partes de un grupo que no son la última, y lo que el cerebro no
   // sabe leer, se quedan en la bandeja sin abrir un turno.
-  if (input.despertar === false) return;
+  if (input.despertar === false) return guardado;
 
   // 076: una pausa vencida, o un traspaso que el equipo dejó de atender, se
   // levanta con este mensaje del cliente, que es el que abre la ventana. Antes
@@ -664,6 +679,7 @@ export async function ingestInboundMessage(input: {
   // 036 — Quien contesta es el cerebro conectado; sin él, una persona. El
   // 025: `message.id` es lo que el despacho le debe al cerebro.
   if (despachoActivo()) await despacharAlCerebro(conversation.id, organizationId, message.id);
+  return guardado;
 }
 
 function toDate(timestamp: string): Date {
