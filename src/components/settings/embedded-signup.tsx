@@ -139,8 +139,11 @@ export function EmbeddedSignup({
       activo.current.evento = {
         wabaId: e.wabaId,
         phoneNumberId: e.phoneNumberId,
-        // Meta puede ofrecer la app del teléfono aunque no se pidiera: manda el evento.
-        coexistencia: e.kind === "coexistence",
+        // Meta puede ofrecer la app del teléfono aunque no se pidiera: manda el
+        // evento. Y si se lanzó con «Conectar mi WhatsApp Business», nunca se
+        // registra el número (`/register` lo sacaría de la app del teléfono),
+        // aunque Meta conteste con un FINISH normal.
+        coexistencia: e.kind === "coexistence" || activo.current.coexistencia,
       };
       void enviar();
     };
