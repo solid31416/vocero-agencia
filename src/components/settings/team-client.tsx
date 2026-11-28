@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { UserPlus } from "lucide-react";
+import { Trash2, UserPlus } from "lucide-react";
 import { ContactAvatar } from "@/components/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -22,6 +22,7 @@ export function TeamClient() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [tempPassword, setTempPassword] = useState("");
+  const [admin, setAdmin] = useState(false);
   const [created, setCreated] = useState<{ email: string; password: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -54,7 +55,7 @@ export function TeamClient() {
     const res = await fetch("/api/settings/team", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ name, email, password: tempPassword }),
+      body: JSON.stringify({ name, email, password: tempPassword, role: admin ? "admin" : "member" }),
     }).catch(() => null);
     setSaving(false);
     if (!res?.ok) {
@@ -68,6 +69,23 @@ export function TeamClient() {
     setName("");
     setEmail("");
     setTempPassword("");
+    setAdmin(false);
+    void refetch();
+  }
+
+  async function quitar(m: Member) {
+    if (!window.confirm(`¿Quitar a ${m.name} (${m.email}) del equipo? Ya no podrá entrar.`)) return;
+    setError(null);
+    const res = await fetch("/api/settings/team", {
+      method: "DELETE",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ memberId: m.id }),
+    }).catch(() => null);
+    if (!res?.ok) {
+      const data = (await res?.json().catch(() => null)) as { error?: { message?: string } } | null;
+      setError(data?.error?.message ?? "No se pudo quitar la cuenta");
+      return;
+    }
     void refetch();
   }
 
@@ -115,6 +133,21 @@ export function TeamClient() {
               </Button>
             </div>
           </div>
+          <label className="flex items-start gap-2 text-sm">
+            <input
+              type="checkbox"
+              className="mt-0.5"
+              checked={admin}
+              onChange={(e) => setAdmin(e.target.checked)}
+            />
+            <span>
+              Administrador
+              <span className="block text-xs text-muted-foreground">
+                Puede configurar WhatsApp, la IA y los ajustes (p. ej. el usuario
+                del revisor de Meta). Sin marcar: solo atiende conversaciones.
+              </span>
+            </span>
+          </label>
           {error && <p className="text-sm text-destructive">{error}</p>}
           {created && (
             <div className="rounded-md border border-success-soft bg-success-tint p-3 text-sm">
@@ -154,8 +187,18 @@ export function TeamClient() {
               <p className="text-xs text-muted-foreground">{m.email}</p>
             </div>
             <Badge variant={m.role === "owner" ? "default" : "secondary"}>
-              {m.role === "owner" ? "Propietario" : "Miembro"}
+              {m.role === "owner" ? "Propietario" : m.role === "admin" ? "Administrador" : "Miembro"}
             </Badge>
+            {m.role !== "owner" && (
+              <Button
+                variant="ghost"
+                size="sm"
+                aria-label={`Quitar a ${m.name}`}
+                onClick={() => void quitar(m)}
+              >
+                <Trash2 className="h-4 w-4" />
+              </Button>
+            )}
           </div>
         ))}
       </div>
