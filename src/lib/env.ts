@@ -51,10 +51,8 @@ export const envSchema = z.object({
   RECORDATORIOS_CITAS: z.string().optional(),
   // «Vuelve por tu corte»: seguimiento automático con plantilla.
   VUELVE_POR_TU_CORTE: z.string().optional(),
-  // Paso a persona: pausar la IA cuando contesta una persona, aviso si el
-  // cliente espera de más y resumen del chat para quien atiende.
-  PAUSAR_IA_AL_RESPONDER: z.string().optional(),
-  ESPERA_HUMANO: z.string().optional(),
+  // Paso a persona: resumen del chat para quien atiende cuando el agente pasa
+  // la conversación o alguien pausa la IA (la pausa y «Esperando» ya son de serie).
   RESUMEN_TRASPASO: z.string().optional(),
   // Caja y comisiones por barbero.
   CAJA: z.string().optional(),
