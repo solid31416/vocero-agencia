@@ -22,6 +22,8 @@ export const GET = conSesion(async (session, req: Request) => {
   const url = new URL(req.url);
   const from = url.searchParams.get("from");
   const to = url.searchParams.get("to");
+  // Barbería — los de un barbero; sin él, de todos (cada hora con su barbero).
+  const barberoId = url.searchParams.get("barberoId")?.trim() || null;
 
   const settings = await getSettings(session.organizationId);
   const now = new Date();
@@ -30,6 +32,7 @@ export const GET = conSesion(async (session, req: Request) => {
     toISO: to && ISO_DATE.test(to) ? to : undefined,
     settings,
     now,
+    barberoId,
   });
 
   return Response.json({

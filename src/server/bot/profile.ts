@@ -24,7 +24,14 @@ type KbEntry = typeof schema.kbEntry.$inferSelect;
  */
 export type BotLlm = { path: string; model: string } | null;
 
-export function serializeBotProfile(profile: AgentProfile, kb: KbEntry[], llm: BotLlm = null) {
+export function serializeBotProfile(
+  profile: AgentProfile,
+  kb: KbEntry[],
+  llm: BotLlm = null,
+  /** Barbería — el catálogo de servicios y precios, al final del conocimiento. */
+  servicios: string | null = null
+) {
+  const conocimiento = renderKb(kb);
   return {
     profile: {
       name: profile.name,
@@ -35,7 +42,9 @@ export function serializeBotProfile(profile: AgentProfile, kb: KbEntry[], llm: B
       role: rolDe(profile.role).clave,
       tools: herramientasEfectivas(profile.tools),
     },
-    kb: renderKb(kb),
+    kb: servicios
+      ? [conocimiento, servicios].filter((t) => t.trim()).join("\n\n")
+      : conocimiento,
     resources: [] as { label: string; url: string }[],
     llm,
   };

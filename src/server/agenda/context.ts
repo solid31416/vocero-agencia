@@ -4,6 +4,7 @@ import { scoped } from "@/lib/db/tenant";
 import { dayLabelInTz, timeInTz } from "@/lib/time/slots";
 import { agendaEnabled } from "@/server/agenda/flag";
 import { getSettings } from "@/server/agenda/settings";
+import { listBarberos, type AgendaDeBarbero } from "@/server/agenda/barberos";
 
 /**
  * 015 — Las citas del contacto, para el contexto de un cerebro externo
@@ -84,6 +85,12 @@ export type CitasEnContexto = {
   next: CitaEnContexto | null;
   unresolved: CitaEnContexto | null;
   lastClosed: CitaCerrada | null;
+  /**
+   * Barbería (vocero-cloud 233) — los barberos activos, cada uno con su
+   * agenda. Con esto Nea pregunta con quién antes de ofrecer y manda
+   * `agendaId` al pedir horarios. Falta sin barberos: una sola agenda.
+   */
+  agendas?: AgendaDeBarbero[];
 };
 
 /** La cita tal cual sale de la base, antes de elegir y dar forma. */
@@ -97,17 +104,20 @@ export type FilaCita = {
   meetingLink: string | null;
   linkPending: boolean;
   updatedAt: Date;
+  /** Barbería — con quién es; null sin barbero. */
+  barberoName?: string | null;
 };
 
 function forma(fila: FilaCita, timezone: string, now: Date) {
   const startUtc = fila.scheduledAt.toISOString();
+  const con = fila.barberoName ? ` con ${fila.barberoName}` : "";
   return {
     id: fila.id,
     startUtc,
     endUtc: new Date(
       fila.scheduledAt.getTime() + fila.durationMinutes * 60_000
     ).toISOString(),
-    label: `${dayLabelInTz(startUtc, timezone, now)}, ${timeInTz(startUtc, timezone)}`,
+    label: `${dayLabelInTz(startUtc, timezone, now)}, ${timeInTz(startUtc, timezone)}${con}`,
   };
 }
 
@@ -209,8 +219,9 @@ async function leerCitas(
   const desdeSinCerrar = new Date(now.getTime() - DIAS_SIN_CERRAR * DIA_MS);
   const desdeCerrada = new Date(now.getTime() - DIAS_CERRADA * DIA_MS);
 
-  const [settings, filas] = await Promise.all([
+  const [settings, barberos, filas] = await Promise.all([
     getSettings(organizationId),
+    listBarberos(organizationId),
     db
       .select({
         id: schema.booking.id,
@@ -222,6 +233,7 @@ async function leerCitas(
         meetingLink: schema.booking.meetingLink,
         linkPending: schema.booking.linkPending,
         updatedAt: schema.booking.updatedAt,
+        barberoId: schema.booking.barberoId,
       })
       .from(schema.booking)
       .where(
@@ -241,5 +253,17 @@ async function leerCitas(
       ),
   ]);
 
-  return citasEnContexto(filas, settings.timezone, now);
+  const nombres = new Map(barberos.map((b) => [b.id, b.name]));
+  const citas = citasEnContexto(
+    filas.map((f) => ({
+      ...f,
+      barberoName: f.barberoId ? (nombres.get(f.barberoId) ?? null) : null,
+    })),
+    settings.timezone,
+    now
+  );
+  const agendas = barberos
+    .filter((b) => b.active)
+    .map((b) => ({ id: b.id, name: b.name, description: b.description ?? "" }));
+  return agendas.length > 0 ? { ...citas, agendas } : citas;
 }

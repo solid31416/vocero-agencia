@@ -133,6 +133,13 @@ export function BookingDrawer({
                 <p className="text-xs text-text-3">
                   {b.durationMinutes} min · {timezone}
                 </p>
+                {(b.barbero || b.servicio) && (
+                  <p className="mt-1 text-sm text-text-2">
+                    {b.barbero && <>Con <strong className="font-semibold">{b.barbero.name}</strong></>}
+                    {b.barbero && b.servicio && " · "}
+                    {b.servicio && b.servicio.name}
+                  </p>
+                )}
               </div>
             </div>
 
@@ -224,11 +231,13 @@ export function BookingDrawer({
           )}
 
           {rescheduling && (
-            <Reschedule
+            <SlotPicker
               today={today}
               busy={busy}
+              // Barbería: se mueve dentro de la agenda del mismo barbero.
+              barberoId={b.barbero?.id ?? null}
               onCancel={() => setRescheduling(false)}
-              onPick={async (startUtc) => {
+              onPick={async ({ startUtc }) => {
                 if (await run({ action: "reschedule", startUtc })) {
                   setRescheduling(false);
                   onRescheduled(startUtc);
@@ -299,18 +308,28 @@ export function BookingDrawer({
  * agendaba la IA) recalculaba la disponibilidad de toda la ventana aunque
  * nadie estuviera reprogramando.
  */
-function Reschedule({
+/** Un horario libre; con barberos, dice de quién es. */
+export type PickedSlot = DaySlot & { agenda?: { id: string; name: string } };
+
+export function SlotPicker({
   today,
   busy,
+  barberoId = null,
+  title = "Mover a",
+  emptyText = "No hay huecos libres para mover esta cita.",
   onCancel,
   onPick,
 }: {
   today: string;
   busy: boolean;
-  onCancel: () => void;
-  onPick: (startUtc: string) => void;
+  /** Barbería — solo los de este barbero; null ⇒ los de todos. */
+  barberoId?: string | null;
+  title?: string;
+  emptyText?: string;
+  onCancel?: () => void;
+  onPick: (slot: PickedSlot) => void;
 }) {
-  const [slots, setSlots] = useState<DaySlot[] | null>(null);
+  const [slots, setSlots] = useState<PickedSlot[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [day, setDay] = useState<string | null>(null);
 
@@ -318,48 +337,52 @@ function Reschedule({
     // Cerrar el panel (o cambiar de cita) cancela la consulta en vuelo.
     const abort = new AbortController();
     let alive = true;
+    setSlots(null);
+    setFailed(false);
+    setDay(null);
     void (async () => {
-      const res = await fetch("/api/calendar/availability", { signal: abort.signal }).catch(
-        () => null
-      );
+      const qs = barberoId ? `?barberoId=${encodeURIComponent(barberoId)}` : "";
+      const res = await fetch(`/api/calendar/availability${qs}`, {
+        signal: abort.signal,
+      }).catch(() => null);
       if (!alive) return;
       if (!res?.ok) {
         setFailed(true);
         setSlots([]);
         return;
       }
-      const data = (await res.json().catch(() => null)) as { slots: DaySlot[] } | null;
+      const data = (await res.json().catch(() => null)) as { slots: PickedSlot[] } | null;
       if (alive) setSlots(data?.slots ?? []);
     })();
     return () => {
       alive = false;
       abort.abort();
     };
-  }, []);
+  }, [barberoId]);
 
   const days = useMemo(() => groupSlotsByDay(slots ?? []), [slots]);
   const selected = day ?? days[0]?.[0] ?? null;
-  const times = days.find(([d]) => d === selected)?.[1] ?? [];
+  const times = (days.find(([d]) => d === selected)?.[1] ?? []) as PickedSlot[];
 
   return (
-    <section className="space-y-3 border-b p-4" aria-label="Mover a">
+    <section className="space-y-3 border-b p-4" aria-label={title}>
       <div className="flex items-center justify-between">
-        <p className="kicker">Mover a</p>
-        <button
-          type="button"
-          onClick={onCancel}
-          className="text-xs font-medium text-text-3 hover:text-foreground"
-        >
-          Cancelar
-        </button>
+        <p className="kicker">{title}</p>
+        {onCancel && (
+          <button
+            type="button"
+            onClick={onCancel}
+            className="text-xs font-medium text-text-3 hover:text-foreground"
+          >
+            Cancelar
+          </button>
+        )}
       </div>
 
       {slots === null && <p className="text-sm text-text-3">Buscando huecos libres…</p>}
       {slots !== null && days.length === 0 && (
         <p className="text-sm text-text-3">
-          {failed
-            ? "No se pudo comprobar la disponibilidad. Intenta de nuevo."
-            : "No hay huecos libres para mover esta cita."}
+          {failed ? "No se pudo comprobar la disponibilidad. Intenta de nuevo." : emptyText}
         </p>
       )}
 
@@ -397,10 +420,16 @@ function Reschedule({
                 type="button"
                 data-start={s.startUtc}
                 disabled={busy}
-                onClick={() => onPick(s.startUtc)}
-                className="rounded-md border px-1 py-1.5 font-mono text-[12.5px] transition-colors hover:border-brand hover:bg-brand-tint hover:text-brand-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-soft disabled:opacity-50"
+                onClick={() => onPick(s)}
+                title={s.agenda ? `${s.time} con ${s.agenda.name}` : undefined}
+                className="flex flex-col items-center rounded-md border px-1 py-1.5 font-mono text-[12.5px] transition-colors hover:border-brand hover:bg-brand-tint hover:text-brand-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-soft disabled:opacity-50"
               >
                 {s.time}
+                {s.agenda && !barberoId && (
+                  <span className="max-w-full truncate font-sans text-[10.5px] text-text-3">
+                    {s.agenda.name}
+                  </span>
+                )}
               </button>
             ))}
           </div>

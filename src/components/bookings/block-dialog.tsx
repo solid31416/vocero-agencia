@@ -25,15 +25,24 @@ export function BlockDialog({
   initialDay,
   initialTime,
   timezone,
+  barberos = [],
+  barberoInicial = null,
   onCancel,
   onCreated,
 }: {
   initialDay: string;
   initialTime: string;
   timezone: string;
+  /** Barbería — a quién se bloquea; vacío o «Toda la barbería» ⇒ a todos. */
+  barberos?: { id: string; name: string; active: boolean }[];
+  barberoInicial?: string | null;
   onCancel: () => void;
   onCreated: (day: string) => void;
 }) {
+  const activos = barberos.filter((b) => b.active);
+  const [barberoId, setBarberoId] = useState<string>(
+    barberoInicial && activos.some((b) => b.id === barberoInicial) ? barberoInicial : ""
+  );
   const [day, setDay] = useState(initialDay);
   const [time, setTime] = useState(initialTime);
   const [minutes, setMinutes] = useState(60);
@@ -68,6 +77,7 @@ export function BlockDialog({
         startUtc,
         durationMinutes: minutes,
         notes: notes.trim() || null,
+        barberoId: barberoId || null,
       }),
     }).catch(() => null);
     setBusy(false);
@@ -135,13 +145,32 @@ export function BlockDialog({
           </select>
         </div>
 
+        {activos.length > 0 && (
+          <div className="space-y-1.5">
+            <Label htmlFor="bloqueo-barbero">A quién</Label>
+            <select
+              id="bloqueo-barbero"
+              value={barberoId}
+              onChange={(e) => setBarberoId(e.target.value)}
+              className="flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm shadow-sm focus-visible:border-brand focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-brand-soft"
+            >
+              <option value="">Toda la barbería</option>
+              {activos.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+
         <div className="space-y-1.5">
           <Label htmlFor="bloqueo-nota">Motivo (opcional)</Label>
           <Input
             id="bloqueo-nota"
             value={notes}
             maxLength={120}
-            placeholder="Comida con proveedor"
+            placeholder="Hora de comida"
             onChange={(e) => setNotes(e.target.value)}
           />
         </div>

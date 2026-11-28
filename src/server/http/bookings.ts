@@ -52,12 +52,17 @@ const postSchema = z.discriminatedUnion("kind", [
     conversationId: z.string().min(1).nullish(),
     startUtc: z.string().min(1),
     notes: z.string().nullish(),
+    /** Barbería — con quién; ausente/null ⇒ con quien esté libre. */
+    barberoId: z.string().min(1).nullish(),
+    servicioId: z.string().min(1).nullish(),
   }),
   z.object({
     kind: z.literal("block"),
     startUtc: z.string().min(1),
     durationMinutes: z.number().int().min(5).max(600),
     notes: z.string().nullish(),
+    /** Barbería — bloquea solo a ese barbero; null ⇒ a toda la barbería. */
+    barberoId: z.string().min(1).nullish(),
   }),
 ]);
 
@@ -83,6 +88,7 @@ export const POST = conSesion(async (session, req: Request) => {
         startUtc: body.data.startUtc,
         durationMinutes: body.data.durationMinutes,
         notes: body.data.notes ?? null,
+        barberoId: body.data.barberoId ?? null,
       });
       return Response.json({ booking: { id: block.id } }, { status: 201 });
     }
@@ -95,6 +101,8 @@ export const POST = conSesion(async (session, req: Request) => {
       notes: body.data.notes ?? null,
       source: "manual",
       requireOffer: false,
+      barberoId: body.data.barberoId ?? null,
+      servicioId: body.data.servicioId ?? null,
     });
     return Response.json(
       { booking: { id: result.booking.id }, ...bookingPayload(result) },

@@ -847,6 +847,53 @@ export const agentTestRun = pgTable(
  * misma estructura y la misma cadena de migraciones (ADR-001).
  * ============================================================ */
 
+/**
+ * Barbería — Los barberos: cada uno es una agenda propia con un solo número
+ * de WhatsApp. Sin barberos activos la agenda funciona como siempre (una sola
+ * agenda del negocio). El largo de la cita, el aviso mínimo y los días
+ * abiertos son los de `calendar_settings`; cada barbero solo trae su horario.
+ */
+export const barbero = pgTable(
+  "barbero",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    /** Lo que atiende ("cortes y barba", "solo niños"): lo lee el agente. */
+    description: text("description"),
+    /** Su horario semanal; null ⇒ el horario del negocio. */
+    weeklyHours: jsonb("weekly_hours"),
+    active: boolean("active").notNull().default(true),
+    position: integer("position").notNull().default(0),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (t) => [index("barbero_org_idx").on(t.organizationId, t.position)]
+);
+
+/** Barbería — El catálogo de servicios (corte, barba…), con precio y duración. */
+export const servicio = pgTable(
+  "servicio",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    description: text("description"),
+    /** Centavos enteros. */
+    priceCents: integer("price_cents").notNull().default(0),
+    durationMinutes: integer("duration_minutes").notNull().default(30),
+    active: boolean("active").notNull().default(true),
+    position: integer("position").notNull().default(0),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (t) => [index("servicio_org_idx").on(t.organizationId, t.position)]
+);
+
 /** Configuración de la agenda del negocio: una fila por organización. */
 export const calendarSettings = pgTable(
   "calendar_settings",
@@ -930,6 +977,14 @@ export const booking = pgTable(
     /** Conversación del Laboratorio: jamás llama a un conector real. */
     isTest: boolean("is_test").notNull().default(false),
     notes: text("notes"),
+    /** Barbería — con quién es la cita; null ⇒ de todo el negocio (bloqueo general o sin barberos). */
+    barberoId: text("barbero_id").references(() => barbero.id, {
+      onDelete: "set null",
+    }),
+    /** Barbería — qué servicio se pidió (opcional). */
+    servicioId: text("servicio_id").references(() => servicio.id, {
+      onDelete: "set null",
+    }),
     createdAt: timestamp("created_at").notNull().defaultNow(),
     updatedAt: timestamp("updated_at").notNull().defaultNow(),
   },
@@ -944,8 +999,11 @@ export const booking = pgTable(
      * alternativas frescas. Las citas de prueba quedan fuera: no consumen la
      * agenda real.
      */
+    // Barbería: el candado es POR BARBERO — dos barberos sí pueden atender a
+    // la misma hora. `coalesce` para que las citas sin barbero sigan
+    // chocando entre sí (en un índice único, NULL no choca con NULL).
     uniqueIndex("booking_org_active_slot_uq")
-      .on(t.organizationId, t.scheduledAt)
+      .on(t.organizationId, sql`coalesce(${t.barberoId}, '')`, t.scheduledAt)
       .where(
         sql`${t.status} in ('agendada','realizada') and ${t.isTest} = false`
       ),
@@ -974,6 +1032,8 @@ export const offeredSlot = pgTable(
     startUtc: timestamp("start_utc").notNull(),
     /** La etiqueta EXACTA que se le mostró al cliente. */
     label: text("label").notNull(),
+    /** Barbería — con qué barbero se ofreció este horario (null sin barberos). */
+    barberoId: text("barbero_id"),
     offeredAt: timestamp("offered_at").notNull().defaultNow(),
   },
   (t) => [index("offered_slot_conv_idx").on(t.conversationId, t.startUtc)]

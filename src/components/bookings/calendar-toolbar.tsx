@@ -39,6 +39,7 @@ export function CalendarToolbar({
   onView,
   onListRange,
   onBlock,
+  onNew,
 }: {
   view: CalendarView;
   anchor: string;
@@ -51,6 +52,8 @@ export function CalendarToolbar({
   onView: (view: CalendarView) => void;
   onListRange: (from: string, to: string) => void;
   onBlock: () => void;
+  /** Barbería — agendar a mano (el cliente que llama o llega). */
+  onNew?: () => void;
 }) {
   const picker = useRef<HTMLInputElement>(null);
 
@@ -150,10 +153,21 @@ export function CalendarToolbar({
             </button>
           ))}
         </div>
-        <Button size="sm" onClick={onBlock} aria-label="Bloquear horario">
-          <Plus className="h-4 w-4" />
-          <span className="hidden sm:inline">Bloquear horario</span>
+        <Button
+          size="sm"
+          variant={onNew ? "outline" : "default"}
+          onClick={onBlock}
+          aria-label="Bloquear horario"
+        >
+          {!onNew && <Plus className="h-4 w-4" />}
+          <span className={onNew ? undefined : "hidden sm:inline"}>Bloquear</span>
         </Button>
+        {onNew && (
+          <Button size="sm" onClick={onNew} aria-label="Nueva cita">
+            <Plus className="h-4 w-4" />
+            <span className="hidden sm:inline">Nueva cita</span>
+          </Button>
+        )}
       </div>
     </header>
   );

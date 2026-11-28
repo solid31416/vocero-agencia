@@ -34,6 +34,11 @@ import type { Booking } from "./booking-look";
 import { CalendarToolbar } from "./calendar-toolbar";
 import { MonthGrid } from "./month-grid";
 import { TimeGrid } from "./time-grid";
+import {
+  NuevaCitaDialog,
+  type BarberoOpcion,
+  type ServicioOpcion,
+} from "./nueva-cita-dialog";
 
 /**
  * 015 → 215 — Citas: lo agendado por el operador y por la IA, en un
@@ -49,6 +54,7 @@ import { TimeGrid } from "./time-grid";
 const VIEW_KEY = "vocero:citas:vista";
 const CANCELLED_KEY = "vocero:citas:canceladas";
 const TESTS_KEY = "vocero:citas:pruebas";
+const BARBERO_KEY = "vocero:citas:barbero";
 
 /** Una ráfaga de eventos SSE (una cita y su enlace) se paga con UNA consulta. */
 const SSE_COALESCE_MS = 250;
@@ -103,7 +109,32 @@ export function BookingsClient({
   const [blockDraft, setBlockDraft] = useState<{ day: string; time: string } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [now, setNow] = useState<number | null>(null);
+  // Barbería — el equipo y el catálogo, el filtro por barbero y la cita a mano.
+  const [barberos, setBarberos] = useState<BarberoOpcion[]>([]);
+  const [servicios, setServicios] = useState<ServicioOpcion[]>([]);
+  const [barberoFiltro, setBarberoFiltro] = useState<string | null>(null);
+  const [nuevaCita, setNuevaCita] = useState(false);
   const seq = useRef(0);
+
+  useEffect(() => {
+    void (async () => {
+      const [rb, rs] = await Promise.all([
+        fetch("/api/barberos").catch(() => null),
+        fetch("/api/servicios").catch(() => null),
+      ]);
+      if (rb?.ok) {
+        const d = (await rb.json().catch(() => null)) as { barberos: BarberoOpcion[] } | null;
+        const lista = d?.barberos ?? [];
+        setBarberos(lista);
+        const guardado = readPref(BARBERO_KEY);
+        if (guardado && lista.some((b) => b.id === guardado)) setBarberoFiltro(guardado);
+      }
+      if (rs?.ok) {
+        const d = (await rs.json().catch(() => null)) as { servicios: ServicioOpcion[] } | null;
+        setServicios(d?.servicios ?? []);
+      }
+    })();
+  }, []);
 
   useEffect(() => {
     setShowCancelled(readPref(CANCELLED_KEY) === "1");
@@ -190,7 +221,15 @@ export function BookingsClient({
   const today = now === null ? null : dayIsoInTz(new Date(now), timezone);
   const nowMinutes = now === null ? 0 : wallClock(new Date(now), timezone).minutes;
 
-  const all = useMemo(() => loaded?.bookings ?? [], [loaded]);
+  // Barbería: con un barbero elegido, sus citas y los bloqueos de toda la
+  // barbería (que también lo ocupan a él).
+  const all = useMemo(
+    () =>
+      (loaded?.bookings ?? []).filter(
+        (b) => !barberoFiltro || !b.barbero || b.barbero.id === barberoFiltro
+      ),
+    [loaded, barberoFiltro]
+  );
   const visible = useMemo(
     () => calendarVisible(all, { showCancelled, showTests }),
     [all, showCancelled, showTests]
@@ -332,6 +371,10 @@ export function BookingsClient({
         onView={changeView}
         onListRange={changeListRange}
         onBlock={() => openBlock()}
+        onNew={() => {
+          setSelectedId(null);
+          setNuevaCita(true);
+        }}
       />
 
       {/* En escritorio ancho el panel de la cita EMPUJA el calendario en vez
@@ -341,6 +384,12 @@ export function BookingsClient({
           <StatusBar
             counts={counts}
             timezone={timezone}
+            barberos={barberos}
+            barberoFiltro={barberoFiltro}
+            onBarberoFiltro={(id) => {
+              setBarberoFiltro(id);
+              writePref(BARBERO_KEY, id ?? "");
+            }}
             showCancelled={showCancelled}
             showTests={showTests}
             onShowCancelled={(next) => {
@@ -435,10 +484,27 @@ export function BookingsClient({
           initialDay={blockDraft.day}
           initialTime={blockDraft.time}
           timezone={timezone}
+          barberos={barberos}
+          barberoInicial={barberoFiltro}
           onCancel={() => setBlockDraft(null)}
           onCreated={(day) => {
             setBlockDraft(null);
             reveal(day);
+            void reload();
+          }}
+        />
+      )}
+
+      {nuevaCita && (
+        <NuevaCitaDialog
+          today={today}
+          barberos={barberos}
+          servicios={servicios}
+          barberoInicial={barberoFiltro}
+          onCancel={() => setNuevaCita(false)}
+          onCreated={(startUtc) => {
+            setNuevaCita(false);
+            reveal(dayIsoInTz(new Date(startUtc), timezone));
             void reload();
           }}
         />
@@ -455,6 +521,9 @@ export function BookingsClient({
 function StatusBar({
   counts,
   timezone,
+  barberos,
+  barberoFiltro,
+  onBarberoFiltro,
   showCancelled,
   showTests,
   onShowCancelled,
@@ -462,6 +531,9 @@ function StatusBar({
 }: {
   counts: { sessions: number; blocks: number; cancelled: number; tests: number; google: boolean };
   timezone: string;
+  barberos: BarberoOpcion[];
+  barberoFiltro: string | null;
+  onBarberoFiltro: (id: string | null) => void;
   showCancelled: boolean;
   showTests: boolean;
   onShowCancelled: (next: boolean) => void;
@@ -469,6 +541,22 @@ function StatusBar({
 }) {
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 px-4 py-2 text-xs text-text-3 sm:px-6">
+      {barberos.length > 0 && (
+        <select
+          aria-label="Ver la agenda de"
+          value={barberoFiltro ?? ""}
+          onChange={(e) => onBarberoFiltro(e.target.value || null)}
+          className="h-7 rounded-md border border-input bg-background px-2 text-xs font-medium text-foreground focus-visible:border-brand focus-visible:outline-none"
+        >
+          <option value="">Todos los barberos</option>
+          {barberos.map((b) => (
+            <option key={b.id} value={b.id}>
+              {b.name}
+              {b.active ? "" : " (inactivo)"}
+            </option>
+          ))}
+        </select>
+      )}
       <span>
         <strong className="font-semibold text-text-2">{counts.sessions}</strong>{" "}
         {counts.sessions === 1 ? "cita" : "citas"}

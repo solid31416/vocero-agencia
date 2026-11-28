@@ -119,7 +119,8 @@ describe("fallo 3 · un evento SSE ya no recalcula la disponibilidad", () => {
     // …y el panel de la cita la pide una sola vez, al montar «Mover a».
     const drawer = read("booking-drawer.tsx");
     expect(drawer.match(/\/api\/calendar\/availability/g)).toHaveLength(1);
-    expect(drawer).toContain("function Reschedule(");
+    // Barbería: el selector se llama SlotPicker (lo reusa «Nueva cita»).
+    expect(drawer).toContain("function SlotPicker(");
   });
 });
 

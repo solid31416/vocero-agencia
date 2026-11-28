@@ -1,7 +1,7 @@
 {
   "name": "vocero-crm",
   "version": "2.12.0",
-  "description": "CRM de WhatsApp open source y self-hosted con agente de IA y Laboratorio de auto-evaluación",
+  "description": "CRM de WhatsApp open source y self-hosted con agente de IA y Laboratorio de auto-evaluaciÃ³n",
   "license": "MIT",
   "type": "module",
   "private": true,
@@ -18,6 +18,7 @@
     "test": "vitest run",
     "test:e2e": "node --env-file=.env scripts/e2e-selftest.mjs",
     "test:e2e:calendario": "node --env-file=.env scripts/e2e-calendario.mjs",
+    "test:e2e:barberia": "node --env-file=.env scripts/e2e-barberia.mjs",
     "test:e2e:resultados": "node --env-file=.env scripts/e2e-resultados.mjs",
     "test:e2e:lista": "node --env-file=.env scripts/e2e-lista-compartida.mjs",
     "test:e2e:cuenta-de-mensajes": "node --env-file=.env scripts/e2e-cuenta-de-mensajes.mjs",

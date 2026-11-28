@@ -1,9 +1,7 @@
 import {
   CalendarDays,
   ChartColumn,
-  FlaskConical,
   Inbox,
-  Kanban,
   ListChecks,
   Settings,
   Sparkles,
@@ -56,24 +54,21 @@ export function appNavGroups({
   /** #86 — La guía de inicio solo para quien puede configurar. */
   role?: string | null;
 }): NavGroup[] {
+  // Barbería — solo lo que se usa en una barbería: la Bandeja, las Citas y
+  // los Clientes. El Pipeline y el Laboratorio siguen existiendo (el agente
+  // mueve etapas por dentro), pero no van en el menú.
   const trabajo: NavItem[] = [
     { href: "/inbox", label: "Bandeja", icon: Inbox, badge: true },
-    { href: "/pipeline", label: "Pipeline", icon: Kanban },
-    { href: "/contacts", label: "Contactos", icon: Users },
   ];
-  // Citas va después de Contactos: es el paso siguiente de un trato, no una
-  // sección aparte.
   if (agenda) trabajo.push({ href: "/bookings", label: "Citas", icon: CalendarDays });
+  trabajo.push({ href: "/contacts", label: "Clientes", icon: Users });
 
   const agente: NavItem[] = [];
   // Un miembro del equipo no puede hacer ninguno de los pasos de la guía.
   if (canConfigure(role)) {
     agente.push({ href: "/onboarding", label: "Guía de inicio", icon: ListChecks });
   }
-  agente.push(
-    { href: "/agent", label: "Agente", icon: Sparkles },
-    { href: "/lab", label: "Laboratorio", icon: FlaskConical }
-  );
+  agente.push({ href: "/agent", label: "Agente", icon: Sparkles });
 
   return [
     { title: "Trabajo", items: trabajo },
@@ -132,7 +127,15 @@ export function settingsSections({
 
   // #85 — el proveedor de IA se configura aquí; el entorno queda de respaldo.
   const agente: SettingsLink[] = [{ href: "/settings/ai", label: "IA" }];
-  if (agenda) agente.push({ href: "/settings/calendar", label: "Agenda" });
+
+  // Barbería — quién atiende, qué se ofrece y cuándo se abre.
+  const barberia: SettingsLink[] = agenda
+    ? [
+        { href: "/settings/barberos", label: "Barberos" },
+        { href: "/settings/servicios", label: "Servicios" },
+        { href: "/settings/calendar", label: "Horario" },
+      ]
+    : [];
 
   const negocio: SettingsLink[] = [
     { href: "/settings/branding", label: "Marca" },
@@ -148,6 +151,7 @@ export function settingsSections({
   if (api) negocio.push({ href: "/settings/api", label: "API y MCP" });
 
   return [
+    ...(barberia.length > 0 ? [{ title: "Barbería", links: barberia }] : []),
     { title: "Canales", links: canales },
     { title: "Agente", links: agente },
     { title: "Negocio", links: negocio },

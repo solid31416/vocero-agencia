@@ -55,6 +55,8 @@ vi.mock("@/lib/db", async () => {
     from: () => chain,
     where: () => chain,
     limit: async () => h.convRows,
+    // Barbería: la lista de barberos (ninguno: una sola agenda, como siempre).
+    orderBy: async () => [],
   };
   return { schema, getDb: () => chain };
 });

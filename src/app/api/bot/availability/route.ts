@@ -6,7 +6,7 @@ import { requireBotKey, resolveInstanceOrg } from "@/server/bot/auth";
 import { agendaDisabledResponse, agendaEnabled } from "@/server/agenda/flag";
 import { addDaysISO, todayInTz } from "@/lib/time/slots";
 import {
-  buildCandidateSlots,
+  candidatosDelDia,
   computeAvailability,
 } from "@/server/agenda/availability";
 import { getSettings } from "@/server/agenda/settings";
@@ -96,6 +96,9 @@ export async function GET(req: Request) {
   const limit = clamp(url.searchParams.get("limit"), LIMITS.limit);
   const perDay = clamp(url.searchParams.get("perDay"), LIMITS.perDay);
   const days = clamp(url.searchParams.get("days"), LIMITS.days);
+  // Barbería (vocero-cloud 233): los de UN barbero de `booking.agendas`. Sin
+  // él, los de todos, cada instante una vez y cada uno dice con quién es.
+  const barberoId = url.searchParams.get("agendaId")?.trim() || null;
 
   const settings = await getSettings(organizationId);
   const now = new Date();
@@ -107,6 +110,7 @@ export async function GET(req: Request) {
     ? await computeAvailability(organizationId, {
         settings,
         now,
+        barberoId,
         ...(date ? { fromISO: date, toISO: date } : {}),
       })
     : [];
@@ -120,7 +124,9 @@ export async function GET(req: Request) {
     days,
     date,
     candidatosDelDia:
-      date && dentro ? buildCandidateSlots(settings, date, date).length : 0,
+      date && dentro
+        ? await candidatosDelDia(organizationId, settings, date, barberoId)
+        : 0,
   });
 
   // Reemplazo completo: la oferta vigente es siempre la última. Pero una
@@ -131,7 +137,11 @@ export async function GET(req: Request) {
     await replaceOffers(
       organizationId,
       conversationId,
-      slots.map((s) => ({ startUtc: s.startUtc, label: s.label }))
+      slots.map((s) => ({
+        startUtc: s.startUtc,
+        label: s.label,
+        ...(s.agenda ? { barberoId: s.agenda.id } : {}),
+      }))
     );
   }
 
@@ -143,6 +153,8 @@ export async function GET(req: Request) {
       dayIso: s.dayIso,
       dayLabel: s.dayLabel,
       time: s.time,
+      // Barbería: con quién es (Nea lo pone en la etiqueta). Ausente sin barberos.
+      ...(s.agenda ? { agenda: s.agenda } : {}),
     })),
     // Los días que NO están aquí no tienen agenda HASTA `query.coveredUntil`:
     // lo posterior no se revisó, y de cada día se ven hasta `query.perDay`

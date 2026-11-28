@@ -26,6 +26,10 @@ export type BookingListItem = {
   linkPending: boolean;
   isTest: boolean;
   notes: string | null;
+  /** Barbería — con quién; null sin barbero (o bloqueo de toda la barbería). */
+  barbero: { id: string; name: string } | null;
+  /** Barbería — qué servicio se pidió, si se anotó. */
+  servicio: { id: string; name: string } | null;
 };
 
 /** Tope del listado sin rango: el de siempre, que leen los guiones E2E. */
@@ -50,6 +54,8 @@ type Row = {
   booking: typeof schema.booking.$inferSelect;
   contactId: string | null;
   contactName: string | null;
+  barberoName: string | null;
+  servicioName: string | null;
 };
 
 function baseQuery() {
@@ -58,9 +64,13 @@ function baseQuery() {
       booking: schema.booking,
       contactId: schema.contact.id,
       contactName: schema.contact.name,
+      barberoName: schema.barbero.name,
+      servicioName: schema.servicio.name,
     })
     .from(schema.booking)
-    .leftJoin(schema.contact, eq(schema.booking.contactId, schema.contact.id));
+    .leftJoin(schema.contact, eq(schema.booking.contactId, schema.contact.id))
+    .leftJoin(schema.barbero, eq(schema.booking.barberoId, schema.barbero.id))
+    .leftJoin(schema.servicio, eq(schema.booking.servicioId, schema.servicio.id));
 }
 
 /** Las últimas 200 citas: el listado de siempre, para quien no pide rango. */
@@ -138,5 +148,11 @@ function toListItem(r: Row, timezone: string): BookingListItem {
     linkPending: r.booking.linkPending,
     isTest: r.booking.isTest,
     notes: r.booking.notes,
+    barbero: r.booking.barberoId
+      ? { id: r.booking.barberoId, name: r.barberoName ?? "" }
+      : null,
+    servicio: r.booking.servicioId
+      ? { id: r.booking.servicioId, name: r.servicioName ?? "" }
+      : null,
   };
 }

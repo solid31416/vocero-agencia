@@ -4,6 +4,7 @@ import { apiError } from "@/lib/api";
 import { requireBotKey, resolveInstanceOrg } from "@/server/bot/auth";
 import { serializeBotProfile, type BotLlm } from "@/server/bot/profile";
 import { resolveAiProvider } from "@/lib/ai/provider";
+import { listServicios, textoDeServicios } from "@/server/agenda/servicios";
 
 export const dynamic = "force-dynamic";
 
@@ -44,5 +45,10 @@ export async function GET(req: Request) {
   const ia = await resolveAiProvider(organizationId);
   const llm: BotLlm = ia.ok && ia.provider.model ? { path: "/api/bot/llm", model: ia.provider.model } : null;
 
-  return Response.json(serializeBotProfile(profile, kb, llm));
+  // Barbería — los precios reales van con el conocimiento.
+  const servicios = textoDeServicios(
+    await listServicios(organizationId, { soloActivos: true })
+  );
+
+  return Response.json(serializeBotProfile(profile, kb, llm, servicios));
 }

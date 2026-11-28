@@ -17,10 +17,14 @@ export function statusLabel(b: Booking): string {
   return STATUS_LABEL[b.status];
 }
 
-/** Lo que se lee en la rejilla: el contacto o, en un bloqueo, su nota. */
+/**
+ * Lo que se lee en la rejilla: el cliente o, en un bloqueo, su nota.
+ * Barbería: con barbero, también con quién ("Juan · Toño").
+ */
 export function bookingTitle(b: Booking): string {
-  if (b.kind === "block") return b.notes?.trim() || "Bloqueo";
-  return b.contact?.name.trim() || "Sin contacto";
+  const con = b.barbero?.name ? ` · ${b.barbero.name}` : "";
+  if (b.kind === "block") return (b.notes?.trim() || "Bloqueo") + con;
+  return (b.contact?.name.trim() || "Sin cliente") + con;
 }
 
 /**

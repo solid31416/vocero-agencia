@@ -7,9 +7,14 @@ import {
 } from "@/lib/nav";
 
 /**
- * #87 — El menú agrupado y Ajustes en tres secciones. Lo que aparece y lo
- * que no lo deciden las banderas (`AGENDA`, `CHANNELS`, `ATRIBUCION`) y el
- * rol; aquí se afirma sobre el modelo, sin dibujar nada.
+ * #87 — El menú agrupado y Ajustes en secciones. Lo que aparece y lo que no lo
+ * deciden las banderas (`AGENDA`, `CHANNELS`, `ATRIBUCION`) y el rol; aquí se
+ * afirma sobre el modelo, sin dibujar nada.
+ *
+ * Barbería: el menú lleva solo lo que se usa en una barbería (Bandeja, Citas,
+ * Clientes y el Agente). El Pipeline y el Laboratorio siguen existiendo por
+ * dentro, pero no están en el menú. Ajustes abre con la sección «Barbería»
+ * (Barberos, Servicios y Horario) cuando la agenda está encendida.
  */
 
 const labels = (groups: { items: { label: string }[] }[]) =>
@@ -19,22 +24,21 @@ describe("barra lateral agrupada", () => {
   it("con todo apagado y como miembro: Trabajo, Agente y Resultados", () => {
     const groups = appNavGroups({ role: "member" });
     expect(groups.map((g) => g.title)).toEqual(["Trabajo", "Agente", undefined]);
-    expect(labels(groups)).toEqual([
-      ["Bandeja", "Pipeline", "Contactos"],
-      ["Agente", "Laboratorio"],
-      ["Resultados"],
-    ]);
+    expect(labels(groups)).toEqual([["Bandeja", "Clientes"], ["Agente"], ["Resultados"]]);
   });
 
-  it("AGENDA añade Citas al final de Trabajo", () => {
+  it("AGENDA pone Citas después de la Bandeja", () => {
     const [trabajo] = appNavGroups({ agenda: true, role: "member" });
-    expect(trabajo!.items.map((i) => i.label)).toEqual([
-      "Bandeja",
-      "Pipeline",
-      "Contactos",
-      "Citas",
-    ]);
-    expect(trabajo!.items.at(-1)!.href).toBe("/bookings");
+    expect(trabajo!.items.map((i) => i.label)).toEqual(["Bandeja", "Citas", "Clientes"]);
+    expect(trabajo!.items[1]!.href).toBe("/bookings");
+  });
+
+  it("ni el Pipeline ni el Laboratorio van en el menú de la barbería", () => {
+    const hrefs = appNavGroups({ agenda: true, role: "owner" })
+      .flatMap((g) => g.items)
+      .map((i) => i.href);
+    expect(hrefs).not.toContain("/pipeline");
+    expect(hrefs).not.toContain("/lab");
   });
 
   it("la guía de inicio abre el grupo Agente solo para quien configura", () => {
@@ -66,9 +70,11 @@ describe("barra lateral agrupada", () => {
   });
 });
 
-describe("ajustes en tres secciones", () => {
+describe("ajustes en secciones", () => {
   const links = (s: { title: string; links: { label: string }[] }[]) =>
     Object.fromEntries(s.map((x) => [x.title, x.links.map((l) => l.label)]));
+
+  const NEGOCIO = ["Marca", "Apariencia", "Plantillas", "Respuestas rápidas", "Equipo"];
 
   it("con todo apagado: Canales, Agente y Negocio con lo mínimo", () => {
     const sections = settingsSections({});
@@ -76,7 +82,18 @@ describe("ajustes en tres secciones", () => {
     expect(links(sections)).toEqual({
       Canales: ["WhatsApp"],
       Agente: ["IA"],
-      Negocio: ["Marca", "Apariencia", "Plantillas", "Respuestas rápidas", "Equipo"],
+      Negocio: NEGOCIO,
+    });
+  });
+
+  it("AGENDA abre Ajustes con la sección Barbería", () => {
+    const sections = settingsSections({ agenda: true });
+    expect(sections.map((s) => s.title)).toEqual(["Barbería", "Canales", "Agente", "Negocio"]);
+    expect(links(sections)).toEqual({
+      Barbería: ["Barberos", "Servicios", "Horario"],
+      Canales: ["WhatsApp"],
+      Agente: ["IA"],
+      Negocio: NEGOCIO,
     });
   });
 
@@ -85,7 +102,7 @@ describe("ajustes en tres secciones", () => {
     expect(links(settingsSections({ messenger: true }))).toEqual({
       Canales: ["Estado", "WhatsApp", "Messenger"],
       Agente: ["IA"],
-      Negocio: ["Marca", "Apariencia", "Plantillas", "Respuestas rápidas", "Equipo"],
+      Negocio: NEGOCIO,
     });
     expect(links(settingsSections({ instagram: true })).Canales).toEqual([
       "Estado",
@@ -95,15 +112,10 @@ describe("ajustes en tres secciones", () => {
     expect(
       links(settingsSections({ instagram: true, messenger: true, tiktok: true })).Canales
     ).toEqual(["Estado", "WhatsApp", "Instagram", "Messenger", "TikTok"]);
-    expect(links(settingsSections({ agenda: true }))).toEqual({
-      Canales: ["WhatsApp"],
-      Agente: ["IA", "Agenda"],
-      Negocio: ["Marca", "Apariencia", "Plantillas", "Respuestas rápidas", "Equipo"],
-    });
     expect(links(settingsSections({ atribucion: true }))).toEqual({
       Canales: ["WhatsApp"],
       Agente: ["IA"],
-      Negocio: ["Marca", "Apariencia", "Plantillas", "Respuestas rápidas", "Equipo", "Anuncios"],
+      Negocio: [...NEGOCIO, "Anuncios"],
     });
   });
 
@@ -120,13 +132,15 @@ describe("ajustes en tres secciones", () => {
     expect(new Set(all).size).toBe(all.length);
     expect(all.sort()).toEqual(
       [
+        "/settings/barberos",
+        "/settings/servicios",
+        "/settings/calendar",
         "/settings/channels",
         "/settings/whatsapp",
         "/settings/instagram",
         "/settings/messenger",
         "/settings/tiktok",
         "/settings/ai",
-        "/settings/calendar",
         "/settings/branding",
         "/settings/appearance",
         "/settings/templates",
@@ -137,11 +151,10 @@ describe("ajustes en tres secciones", () => {
     );
   });
 
-  it("el Laboratorio no está en Ajustes: sigue en el menú principal", () => {
+  it("el Laboratorio no está en Ajustes", () => {
     const hrefs = settingsSections({ agenda: true, atribucion: true, messenger: true })
       .flatMap((s) => s.links)
       .map((l) => l.href);
     expect(hrefs).not.toContain("/lab");
-    expect(appNavGroups({ role: "owner" }).flatMap((g) => g.items).map((i) => i.href)).toContain("/lab");
   });
 });
