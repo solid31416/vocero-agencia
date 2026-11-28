@@ -77,12 +77,12 @@ export function opcionesDeLogin(configId: string, opts: { coexistencia?: boolean
     config_id: configId,
     response_type: "code",
     override_default_response_type: true,
-    extras: {
-      setup: {},
-      ...(opts.coexistencia ? { featureType: "whatsapp_business_app_onboarding" } : {}),
-      sessionInfoVersion: "3",
-      version: "v4",
-    },
+    // Coexistencia: tal cual el ejemplo de Meta, sin `version`. Con
+    // `version: "v4"` la ventana salía en el flujo normal (número nuevo por
+    // SMS) y nunca ofrecía conectar la app del teléfono.
+    extras: opts.coexistencia
+      ? { setup: {}, featureType: "whatsapp_business_app_onboarding", sessionInfoVersion: "3" }
+      : { setup: {}, sessionInfoVersion: "3", version: "v4" },
   };
 }
 
