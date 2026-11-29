@@ -29,6 +29,7 @@ import { citaDe, PEDIR_EN_TEXTO } from "./helpers";
 import { marcarBandejaMontada, publicarLista, unaALaVez } from "@/lib/lista-compartida";
 import { ContactPanel } from "./contact-panel";
 import { AgendarCita } from "./agendar-cita";
+import { IaRapida } from "./ia-rapida";
 import { SeguimientoPill } from "@/components/inbox/seguimiento-pill";
 import { AvisoReactivar } from "./aviso-reactivar";
 import { ResumenTraspaso } from "./resumen-traspaso";
@@ -585,6 +586,8 @@ export function InboxClient({
                   <p className="flex min-w-0 items-center gap-1.5 text-[15px] font-bold leading-tight tracking-tight lg:text-[18px] lg:font-semibold">
                     {multiChannel && <ChannelBadge channel={selected.channel} />}
                     <span className="truncate">{selected.contact.name}</span>
+                    {/* Módulo de la agencia: pausar o reanudar la IA sin abrir Detalles. */}
+                    <IaRapida conversation={selected} onPatchConversation={cambiarIa} />
                     {seguimiento && <SeguimientoPill conversation={selected} />}
                     {/* Módulo de la agencia: agendar desde la bandeja. */}
                     {agenda && (
