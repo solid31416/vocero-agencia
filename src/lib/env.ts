@@ -63,6 +63,9 @@ export const envSchema = z.object({
   // conversación o alguien pausa la IA). Se enciende/apaga en Ajustes → IA.
   // Apagado por defecto. Ej.: RESUMEN_TRASPASO=on
   RESUMEN_TRASPASO: z.string().optional(),
+  // Módulo de la agencia: el nombre que da el cliente (o su empresa) pasa a ser
+  // el nombre del contacto en lugar del de su perfil de WhatsApp. Ej.: NOMBRE_REAL=on
+  NOMBRE_REAL: z.string().optional(),
   // Módulo de la agencia: el agente aprende de sus traspasos. Cuando una persona
   // atiende una conversación que el agente pasó, la IA propone preguntas y
   // respuestas para el conocimiento; el dueño las aprueba en la pantalla Agente.
