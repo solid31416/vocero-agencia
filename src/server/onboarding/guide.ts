@@ -1,5 +1,6 @@
 import type { SessionContext } from "@/lib/auth/session";
 import { canConfigure } from "@/lib/auth/roles";
+import { agendaEnabled } from "@/server/agenda/flag";
 import {
   onboardingStatus,
   type OnboardingStatus,
@@ -146,6 +147,12 @@ export async function guideFirst(
   session: Pick<SessionContext, "organizationId" | "role">
 ): Promise<boolean> {
   if (!canConfigure(session.role)) return false;
+  // Barbería: el asistente de arranque manda. Sin WhatsApp ni agente la
+  // barbería ya agenda y cobra; no se le encierra en la guía por eso.
+  if (agendaEnabled()) {
+    const { estadoArranque } = await import("@/server/barberia/arranque");
+    return !(await estadoArranque(session.organizationId)).completo;
+  }
   const guide = await guideStatus(session.organizationId);
   // 036 — Una bandeja manual (sin cerebro) no se queda atrapada en la guía.
   return !guide.complete || (guide.brainConnected && !guide.enabled);

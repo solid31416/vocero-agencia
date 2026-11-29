@@ -481,6 +481,136 @@ async function main() {
     ok("Resultados → Mensajes responde", m.status === 200, `status=${m.status}`);
   }
 
+  if (encendido("RESERVAS_EN_LINEA") && AGENDA) {
+    console.log("\n== Reservas en línea (página pública, sin sesión) ==");
+    // Un contexto SIN la sesión del operador: así entra un cliente cualquiera.
+    const anon = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: "es-MX" });
+    const ipFalsa = `10.77.${CORRIDA % 250}.${Math.floor(Math.random() * 250)}`;
+    const pub = async (path, body) => {
+      const r = await anon.request.fetch(`${BASE}${path}`, {
+        method: body ? "POST" : "GET",
+        headers: { "content-type": "application/json", "x-forwarded-for": ipFalsa },
+        data: body,
+        failOnStatusCode: false,
+      });
+      let json = null;
+      try {
+        json = await r.json();
+      } catch {
+        /* sin cuerpo */
+      }
+      return { status: r.status(), json };
+    };
+    const tel = (n) => `81 7${String(CORRIDA).slice(-3)} ${String(n).padStart(4, "0")}`;
+    const idDe = (t) => `52${t.replace(/\D/g, "")}`;
+
+    const info = await pub("/api/reservar");
+    ok("la página pública da servicios y barberos", info.status === 200 && info.json?.servicios?.some((s) => s.name === "Corte") && info.json?.barberos?.some((b) => b.name === "Memo"), `status=${info.status}`);
+    ok("no expone teléfonos ni clientes", !/phone|telefono|contact/i.test(JSON.stringify(info.json ?? {})));
+
+    const libres = (await pub(`/api/reservar/horarios?barberoId=${memo.id}`)).json?.horarios ?? [];
+    ok("hay horas libres con Memo y todas son de Memo", libres.length > 0 && libres.every((x) => x.barbero?.id === memo.id), `n=${libres.length}`);
+    // La última hora libre: lejos de las que usa el resto de la corrida.
+    const hora = libres[libres.length - 1];
+    if (hora) {
+      const r1 = await pub("/api/reservar", { servicioId: corte.id, barberoId: memo.id, startUtc: hora.startUtc, nombre: "Lalo Reserva", telefono: tel(1) });
+      ok("el cliente aparta su cita sin cuenta", r1.status === 201 && r1.json?.cita?.barbero === "Memo", `status=${r1.status} ${JSON.stringify(r1.json)}`);
+      if (r1.json?.cita?.id) created.push(r1.json.cita.id);
+
+      const r2 = await pub("/api/reservar", { servicioId: corte.id, barberoId: memo.id, startUtc: hora.startUtc, nombre: "Otro Cliente", telefono: tel(2) });
+      ok("la misma hora con el mismo barbero ya no se puede (409)", r2.status === 409 && r2.json?.error?.code === "ocupado", `status=${r2.status}`);
+      const tras = (await pub(`/api/reservar/horarios?barberoId=${memo.id}`)).json?.horarios ?? [];
+      ok("esa hora desaparece de la página", !tras.some((x) => x.startUtc === hora.startUtc));
+
+      if (sql && r1.json?.cita?.id) {
+        const [b] = await sql`select b.status, b.barbero_id, b.servicio_id, b.notes, c.wa_identity, c.notes as cnotes
+                               from booking b join contact c on c.id = b.contact_id where b.id = ${r1.json.cita.id}`;
+        ok("en la BD: cita agendada con Memo, Corte y el cliente por su WhatsApp", b?.status === "agendada" && b?.barbero_id === memo.id && b?.servicio_id === corte.id && b?.wa_identity === idDe(tel(1)), JSON.stringify(b));
+        ok("la cita dice que se reservó en línea", /Reservó en línea/.test(b?.notes ?? ""));
+      }
+
+      // Tope de citas por venir por cliente.
+      const otras = tras.filter((x) => x.startUtc !== hora.startUtc).slice(-2);
+      if (otras.length === 2) {
+        const r3 = await pub("/api/reservar", { servicioId: corte.id, barberoId: memo.id, startUtc: otras[0].startUtc, nombre: "Lalo Reserva", telefono: tel(1) });
+        if (r3.json?.cita?.id) created.push(r3.json.cita.id);
+        const r4 = await pub("/api/reservar", { servicioId: corte.id, barberoId: memo.id, startUtc: otras[1].startUtc, nombre: "Lalo Reserva", telefono: tel(1) });
+        if (r4.json?.cita?.id) created.push(r4.json.cita.id);
+        ok("un mismo cliente no aparta más de 2 citas por venir", r3.status === 201 && r4.status === 409 && r4.json?.error?.code === "muchas_citas", `r3=${r3.status} r4=${r4.status}`);
+      }
+    }
+
+    const mal = await pub("/api/reservar", { servicioId: corte.id, barberoId: null, startUtc: libres[0]?.startUtc ?? new Date().toISOString(), nombre: "Sin Tel", telefono: "123" });
+    ok("un teléfono inválido se rechaza", mal.status === 422 || mal.status === 400, `status=${mal.status}`);
+    const bot1 = await pub("/api/reservar", { servicioId: corte.id, barberoId: null, startUtc: libres[0]?.startUtc ?? new Date().toISOString(), nombre: "Bot Spam", telefono: tel(9), sitio: "http://spam" });
+    let nBot = 0;
+    if (sql) [{ n: nBot }] = await sql`select count(*)::int as n from contact where wa_identity = ${idDe(tel(9))}`;
+    ok("la trampa para bots finge éxito pero no agenda nada", bot1.status === 201 && !bot1.json?.cita && nBot === 0, `status=${bot1.status} n=${nBot}`);
+
+    // La página, como la usa un cliente desde el celular.
+    const p = await anon.newPage();
+    await p.goto(`${BASE}/reservar`, { waitUntil: "networkidle" });
+    await p.locator('[data-servicio="Corte"]').click({ timeout: 30000 });
+    await p.locator('[data-barbero="El que esté libre"]').click();
+    const primera = p.locator("[data-hora]").first();
+    ok("la página muestra días y horas", await until(async () => (await primera.count()) > 0));
+    if ((await primera.count()) > 0) {
+      await primera.click();
+      await p.getByLabel("Tu nombre").fill("Pepe Página");
+      await p.getByLabel("Tu WhatsApp").fill(tel(3));
+      if (SHOTS) await p.screenshot({ path: `${SHOTS}/reservar.png`, fullPage: true });
+      await p.getByRole("button", { name: "Apartar mi cita" }).click();
+      ok("la página confirma la cita", await until(async () => (await p.locator("[data-reservar-listo]").count()) > 0));
+      if (SHOTS) await p.screenshot({ path: `${SHOTS}/reservar-listo.png`, fullPage: true });
+      if (sql) {
+        const filas = await sql`select b.id from booking b join contact c on c.id = b.contact_id where c.wa_identity = ${idDe(tel(3))} and b.status = 'agendada'`;
+        ok("la cita de la página quedó en la agenda", filas.length === 1);
+        created.push(...filas.map((f) => f.id));
+      }
+    }
+    await anon.close();
+  }
+
+  let frecuente = null;
+  if (encendido("CLIENTES_FRECUENTES") && AGENDA && sql) {
+    console.log("\n== Clientes frecuentes ==");
+    const num = `5214627${String(CORRIDA).slice(-6)}`;
+    await api("/api/dev/wa-mock/inbound", {
+      method: "POST",
+      body: { phoneNumberId: PN, from: num, name: "Chuy Frecuente", text: "hola", waMessageId: `wamid.e2e.barb.frec.${CORRIDA}` },
+    });
+    let conv3 = null;
+    await until(async () => {
+      conv3 = ((await api("/api/conversations")).json?.conversations ?? []).find((c) => c.contact?.name === "Chuy Frecuente" && c.contact?.phone === `52${num.slice(3)}`) ?? null;
+      return conv3;
+    });
+    ok("hay un cliente para el historial", Boolean(conv3));
+    if (conv3) {
+      frecuente = conv3.contact;
+      const [{ organization_id: org }] = await sql`select organization_id from conversation where id = ${conv3.id}`;
+      // Tres cortes con Memo: hace 63, 42 y 25 días (viene cada ~19 días) y sin cita: ya le toca.
+      for (const [i, dias] of [63, 42, 25].entries()) {
+        const id = `bk_e2e_frec_${i}_${CORRIDA}`;
+        const en = new Date(Date.now() - dias * 86400000);
+        await sql`insert into booking (id, organization_id, kind, status, source, contact_id, conversation_id, scheduled_at, duration_minutes, barbero_id, servicio_id, is_test)
+                  values (${id}, ${org}, 'session', 'realizada', 'manual', ${conv3.contact.id}, ${conv3.id}, ${en}, 30, ${memo.id}, ${corte.id}, false)`;
+        created.push(id);
+      }
+      const h = await api(`/api/contacts/${conv3.contact.id}/historial`);
+      const p = h.json?.perfil;
+      ok("la ficha cuenta 3 visitas, con Memo, cada ~19 días", h.status === 200 && p?.visitas === 3 && p?.barberoFavorito === "Memo" && p?.cadaDias === 19, JSON.stringify(p));
+      ok("la ficha dice que ya le toca y estima lo que ha dejado ($750)", p?.estado === "le_toca" && p?.gastoCents === 75000 && p?.gastoEstimado === true, JSON.stringify(p));
+      ok("la ficha trae sus últimas visitas", (h.json?.ultimas ?? []).length === 3);
+      const l = await api("/api/frecuentes?filtro=le_toca");
+      ok("sale en «Ya les toca»", l.status === 200 && (l.json?.clientes ?? []).some((c) => c.contactId === conv3.contact.id), `status=${l.status}`);
+      ok("los totales lo cuentan", (l.json?.totales?.leToca ?? 0) >= 1, JSON.stringify(l.json?.totales));
+      const f = await api("/api/frecuentes?filtro=frecuentes");
+      ok("con 3 visitas aún no es «frecuente»", !(f.json?.clientes ?? []).some((c) => c.contactId === conv3.contact.id));
+      const ajena = await api("/api/contacts/ct_no_existe/historial");
+      ok("un contacto ajeno no trae historial", ajena.status === 200 && ajena.json?.perfil === null);
+    }
+  }
+
   console.log("\n== UI ==");
   const page = await ctx.newPage();
   await page.goto(`${BASE}/inbox`, { waitUntil: "domcontentloaded" });
@@ -519,7 +649,20 @@ async function main() {
   if (encendido("VUELVE_POR_TU_CORTE")) {
     await page.goto(`${BASE}/settings/calendar`, { waitUntil: "domcontentloaded" });
     ok("Ajustes → Horario tiene «Vuelve por tu corte»", await until(async () => (await page.locator("[data-vuelve]").count()) > 0));
+    if (encendido("RESERVAS_EN_LINEA")) {
+      ok("Ajustes → Horario tiene el link de reservas", await until(async () => (await page.locator("[data-reservas-card]").getByText("/reservar").count()) > 0));
+    }
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/vuelve.png`, fullPage: true });
+  }
+  if (frecuente) {
+    await page.goto(`${BASE}/contacts`, { waitUntil: "domcontentloaded" });
+    ok("Contactos tiene el acceso a Frecuentes", await until(async () => (await page.locator("[data-link-frecuentes]").count()) > 0));
+    await page.goto(`${BASE}/contacts/frecuentes`, { waitUntil: "domcontentloaded" });
+    ok("Frecuentes → «Ya les toca» lista al cliente", await until(async () => (await page.locator(`[data-cliente="${frecuente.name}"]`).count()) > 0));
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/frecuentes.png`, fullPage: true });
+    await page.goto(`${BASE}/inbox?contact=${frecuente.id}`, { waitUntil: "domcontentloaded" });
+    ok("la ficha de la Bandeja muestra sus visitas", await until(async () => (await page.locator("[data-ficha-visitas] [data-visitas=\"3\"]").count()) > 0));
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/ficha-visitas.png` });
   }
 }
 

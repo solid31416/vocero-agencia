@@ -16,6 +16,7 @@ import {
   HERRAMIENTAS,
   ROLES,
   type ClaveHerramienta,
+  type ClaveRol,
 } from "@/lib/agent-roles";
 
 type Profile = {
@@ -96,15 +97,15 @@ export function AgentClient() {
     );
   }
 
-  async function cargarPreset() {
+  async function cargarPreset(clave: ClaveRol) {
     const ok = window.confirm(
-      `Cargar el rol «${ROLES.calificador.etiqueta}» reemplaza las instrucciones y las reglas de escalado, y enciende todas sus herramientas. ¿Continuar?`
+      `Cargar el rol «${ROLES[clave].etiqueta}» reemplaza las instrucciones y las reglas de escalado, y enciende todas sus herramientas. ¿Continuar?`
     );
     if (!ok) return;
     await fetch("/api/agent/profile/preset", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ role: "calificador" }),
+      body: JSON.stringify({ role: clave }),
     }).catch(() => null);
     setSaved(true);
     setTimeout(() => setSaved(false), 2000);
@@ -216,7 +217,7 @@ export function AgentClient() {
           profile={profile}
           agendaEnabled={agendaEnabled}
           onTools={(tools) => void saveProfile({ tools })}
-          onPreset={() => void cargarPreset()}
+          onPreset={(clave) => void cargarPreset(clave)}
         />
         <ProfileSection profile={profile} onSave={saveProfile} />
         <KbSection entries={entries} kbSize={kbSize} onChanged={() => void refetch()} />
@@ -238,9 +239,11 @@ function RolSection({
   profile: Profile;
   agendaEnabled: boolean;
   onTools: (tools: ClaveHerramienta[]) => void;
-  onPreset: () => void;
+  onPreset: (clave: ClaveRol) => void;
 }) {
   const rol = ROLES[profile.role as keyof typeof ROLES] ?? ROLES.calificador;
+  // Barbería: la recepción que agenda solo tiene sentido con la agenda encendida.
+  const roles = Object.values(ROLES).filter((r) => r.clave !== "barberia" || agendaEnabled);
   const visibles = HERRAMIENTAS.filter((h) => !h.agenda || agendaEnabled);
   const encendida = (clave: ClaveHerramienta) => profile.tools.includes(clave);
   function cambiar(clave: ClaveHerramienta, on: boolean) {
@@ -260,9 +263,13 @@ function RolSection({
             </CardTitle>
             <CardDescription>{rol.descripcion}</CardDescription>
           </div>
-          <Button variant="outline" size="sm" onClick={onPreset}>
-            Cargar el rol {rol.etiqueta}
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            {roles.map((r) => (
+              <Button key={r.clave} variant="outline" size="sm" onClick={() => onPreset(r.clave)} data-cargar-rol={r.clave}>
+                Cargar el rol {r.etiqueta}
+              </Button>
+            ))}
+          </div>
         </div>
       </CardHeader>
       <CardContent className="space-y-3">

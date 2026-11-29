@@ -13,6 +13,7 @@ import {
   Upload,
   UserPlus,
   Users,
+  Star,
 } from "lucide-react";
 import type { ContactDto } from "@/lib/types";
 import { formatPhone } from "@/lib/utils";
@@ -29,7 +30,7 @@ import { ImportContactsDialog } from "./import-contacts-dialog";
 import { NewContactDialog } from "./new-contact-dialog";
 import { StartConversation } from "./start-conversation";
 
-export function ContactsClient() {
+export function ContactsClient({ frecuentes = false }: { frecuentes?: boolean } = {}) {
   const router = useRouter();
   const [contacts, setContacts] = useState<ContactDto[]>([]);
   const [query, setQuery] = useState("");
@@ -103,6 +104,17 @@ export function ContactsClient() {
             <Upload className="mr-1.5 h-4 w-4" strokeWidth={1.8} />
             Importar
           </Button>
+          {/* Barbería: Clientes frecuentes (CLIENTES_FRECUENTES). */}
+          {frecuentes && (
+            <Link
+              href="/contacts/frecuentes"
+              className="inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-sm font-medium text-primary hover:bg-accent"
+              data-link-frecuentes
+            >
+              <Star className="h-4 w-4" strokeWidth={1.8} />
+              Frecuentes
+            </Link>
+          )}
         </div>
         <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:gap-3">
           <label className="flex items-center gap-2 text-xs text-muted-foreground">

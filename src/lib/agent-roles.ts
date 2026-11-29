@@ -92,7 +92,7 @@ export function herramientasEfectivas(
   return HERRAMIENTAS.filter((h) => h.fija || encendidas.has(h.clave)).map((h) => h.clave);
 }
 
-export type ClaveRol = "calificador";
+export type ClaveRol = "calificador" | "barberia";
 
 export type Rol = {
   clave: ClaveRol;
@@ -131,6 +131,34 @@ export const ROLES: Record<ClaveRol, Rol> = {
       "pide_humano",
       "errores_modismos",
       "sin_rumbo",
+    ],
+  },
+  // Barbería — la recepción que agenda sola por WhatsApp.
+  barberia: {
+    clave: "barberia",
+    etiqueta: "Recepción de barbería",
+    descripcion:
+      "Contesta como la recepción de la barbería: precios, horarios y agenda la cita con el barbero que el cliente quiera o con el que esté libre.",
+    instrucciones: [
+      "Eres la recepción de la barbería por WhatsApp. Hablas como alguien del local: breve, amable y directo, en mensajes cortos.",
+      "1. Si el cliente quiere cita, pregunta lo que falte, una cosa a la vez: qué servicio (corte, barba, corte y barba…), con qué barbero (o «el que esté libre») y qué día u hora le acomoda.",
+      "2. Consulta la disponibilidad real y ofrece 2 o 3 horarios concretos, diciendo con qué barbero es cada uno. Nunca inventes horarios ni prometas uno que no te dio la agenda.",
+      "3. Cuando elija, agenda la cita UNA vez y confírmale servicio, barbero, día y hora. Si después dice «sí», «va» o «apártala», ya está agendada: no la vuelvas a agendar.",
+      "4. Si ya tiene una cita y pide otra hora u otro barbero, pregúntale si es un CAMBIO (entonces reprograma la que tiene) o una cita ADICIONAL para alguien más, como su hijo (entonces agenda otra). Si quiere cancelar, cancélala tú.",
+      "5. Los precios, la duración y los servicios salen del catálogo del negocio. Si preguntan por algo que no está (un diseño especial, un tinte), no inventes precio: ofrece pasarle la duda al barbero.",
+      "6. Anota en la ficha lo útil: su servicio de siempre, su barbero favorito y cualquier detalle de su corte.",
+    ].join("\n"),
+    reglasDeEscalado:
+      "Pasa la conversación a una persona si el cliente lo pide, si es una queja o un problema con un corte, si se pone hostil, si pide un trabajo especial que el catálogo no cubre (diseños, tintes, eventos o servicio a domicilio) o si quiere apartar para un grupo grande.",
+    herramientas: CLAVES_HERRAMIENTA,
+    personas: [
+      "comprador_decidido",
+      "pregunton_precios",
+      "cliente_enojado",
+      "hostil",
+      "fuera_de_kb",
+      "pide_humano",
+      "errores_modismos",
     ],
   },
 };

@@ -16,6 +16,8 @@ import { AvisoIaBanner } from "@/components/avisos/aviso-ia";
 import { AvisoMensajesBanner } from "@/components/avisos/aviso-mensajes";
 import { avisoEsperandoDeCookie, ESPERANDO_COOKIE } from "@/lib/esperando";
 import { cajaEnabled } from "@/server/caja/flag";
+// Barbería — instancia de demostración (DEMO).
+import { AvisoDemo } from "@/components/demo/aviso-demo";
 
 export default async function AppLayout({
   children,
@@ -53,6 +55,7 @@ export default async function AppLayout({
       kicker={navKicker([...enabledChannels()])}
       aviso={
         <>
+          <AvisoDemo organizationId={session.organizationId} role={session.role} />
           <AvisoIaBanner aviso={aviso} />
           <AvisoMensajesBanner organizationId={session.organizationId} role={session.role} />
         </>

@@ -5,6 +5,12 @@ import { canConfigure } from "@/lib/auth/roles";
 import { getDb, schema } from "@/lib/db";
 import { scoped } from "@/lib/db/tenant";
 import { guideStatus } from "@/server/onboarding/guide";
+import { AsistenteBarberia } from "@/components/onboarding/asistente-barberia";
+import { getEnv } from "@/lib/env";
+import { agendaEnabled } from "@/server/agenda/flag";
+import { estadoArranque } from "@/server/barberia/arranque";
+import { cajaEnabled } from "@/server/caja/flag";
+import { reservasEnabled } from "@/server/reservas/flag";
 
 export const dynamic = "force-dynamic";
 
@@ -24,6 +30,24 @@ export default async function OnboardingPage() {
       .where(scoped(schema.agentProfile.organizationId, session.organizationId))
       .limit(1),
   ]);
+  // Barbería: primero el asistente de arranque (nombre, barberos, servicios,
+  // horario); la guía del agente (IA, WhatsApp, cerebro) va debajo, después.
+  if (agendaEnabled()) {
+    const estado = await estadoArranque(session.organizationId);
+    const reservasUrl = reservasEnabled()
+      ? `${getEnv().APP_BASE_URL.replace(/\/$/, "")}/reservar`
+      : null;
+    return (
+      <div className="h-full overflow-y-auto">
+        <AsistenteBarberia estado={estado} reservasUrl={reservasUrl} caja={cajaEnabled()} />
+        {estado.completo && (
+          <div className="border-t">
+            <OnboardingClient guide={guide} agentName={profile?.name?.trim() || null} />
+          </div>
+        )}
+      </div>
+    );
+  }
   return (
     <OnboardingClient guide={guide} agentName={profile?.name?.trim() || null} />
   );

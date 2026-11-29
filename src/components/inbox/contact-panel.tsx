@@ -32,6 +32,7 @@ import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { FichaPanel } from "@/components/ficha-panel";
+import { FichaVisitas } from "@/components/frecuentes/ficha-visitas";
 import { DeleteConversationDialog } from "./delete-conversation-dialog";
 
 type DuracionPausa = "1h" | "manana" | "indefinida";
@@ -382,6 +383,9 @@ export function ContactPanel({
             </div>
           )}
         </section>
+
+        {/* Barbería: visitas, gasto y si ya le toca (CLIENTES_FRECUENTES). */}
+        <FichaVisitas contactId={conversation.contact.id} refreshKey={refreshKey} />
 
         {/* Stepper de etapa */}
         {stages.length > 0 && leadId && (

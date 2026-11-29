@@ -45,3 +45,17 @@ describe("el rol Calificador", () => {
     expect(rolDe(null).clave).toBe("calificador");
   });
 });
+
+describe("el rol Recepción de barbería", () => {
+  it("agenda con barbero y no inventa precios", () => {
+    const r = ROLES.barberia;
+    expect(r.instrucciones).toMatch(/barbero/);
+    expect(r.instrucciones).toMatch(/no inventes/i);
+    expect([...r.herramientas]).toContain("agendar");
+    expect([...r.herramientas]).toContain("reprogramar");
+  });
+
+  it("sus personas existen todas en el Laboratorio", () => {
+    expect(personasDelRol("barberia").map((p) => p.key)).toEqual([...ROLES.barberia.personas]);
+  });
+});
