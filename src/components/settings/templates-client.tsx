@@ -15,6 +15,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import type { TemplateDto } from "@/lib/types";
+import { PLANTILLAS_SUGERIDAS, type PlantillaSugerida } from "@/lib/plantillas-sugeridas";
 import {
   countVariables,
   renderBody,
@@ -59,36 +60,8 @@ const CATEGORY: Record<Category, { label: string; description: string }> = {
   },
 };
 
-/** Puntos de partida: rellenan el formulario, el dueño los ajusta a su negocio. */
-const STARTERS: {
-  title: string;
-  name: string;
-  category: Category;
-  body: string;
-  examples: string[];
-}[] = [
-  {
-    title: "Seguimiento de cotización",
-    name: "seguimiento_cotizacion",
-    category: "UTILITY",
-    body: "Hola {{1}}, te escribo para dar seguimiento a la cotización que te enviamos. ¿Tienes alguna duda o quieres que la revisemos juntos?",
-    examples: ["Ana"],
-  },
-  {
-    title: "Recordatorio de cita",
-    name: "recordatorio_cita",
-    category: "UTILITY",
-    body: "Hola {{1}}, te recordamos tu cita del {{2}} a las {{3}}. Si necesitas cambiarla, responde a este mensaje.",
-    examples: ["Ana", "martes 14 de octubre", "10:30"],
-  },
-  {
-    title: "Retomar la conversación",
-    name: "retomar_conversacion",
-    category: "MARKETING",
-    body: "Hola {{1}}, ¿sigues interesado en {{2}}? Esta semana tenemos lugares disponibles. Responde a este mensaje y te ayudamos.",
-    examples: ["Ana", "la limpieza dental"],
-  },
-];
+/** Puntos de partida: las sugeridas de Treviño AI (src/lib/plantillas-sugeridas.ts). */
+const STARTERS = PLANTILLAS_SUGERIDAS;
 
 /** Meta solo acepta minúsculas, números y guion bajo en el nombre. */
 function normalizeName(value: string): string {
@@ -105,6 +78,12 @@ export function TemplatesClient() {
   const [syncing, setSyncing] = useState(false);
   const [syncMsg, setSyncMsg] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  // La sugerida con la que se abrió el formulario (null = en blanco).
+  const [inicial, setInicial] = useState<PlantillaSugerida | null>(null);
+  function abrir(s: PlantillaSugerida | null) {
+    setInicial(s);
+    setCreating(true);
+  }
 
   const refetch = useCallback(async () => {
     const res = await fetch("/api/templates").catch(() => null);
@@ -180,7 +159,7 @@ export function TemplatesClient() {
               Actualizar estado
             </Button>
             {!creating && (
-              <Button size="sm" onClick={() => setCreating(true)}>
+              <Button size="sm" onClick={() => abrir(null)}>
                 <Plus className="h-4 w-4" />
                 Nueva plantilla
               </Button>
@@ -191,9 +170,15 @@ export function TemplatesClient() {
 
         {creating && (
           <CreateForm
-            onCancel={() => setCreating(false)}
+            key={inicial?.name ?? "en-blanco"}
+            initial={inicial}
+            onCancel={() => {
+              setCreating(false);
+              setInicial(null);
+            }}
             onCreated={() => {
               setCreating(false);
+              setInicial(null);
               void refetch();
             }}
           />
@@ -209,7 +194,7 @@ export function TemplatesClient() {
               title="Todavía no tienes plantillas"
               description="Crea la primera para poder escribirle a un cliente cuando pasen las 24 horas. Puedes empezar con un ejemplo."
               action={
-                <Button size="sm" onClick={() => setCreating(true)}>
+                <Button size="sm" onClick={() => abrir(null)}>
                   <Plus className="h-4 w-4" />
                   Crear mi primera plantilla
                 </Button>
@@ -248,7 +233,64 @@ export function TemplatesClient() {
           </ul>
         )}
       </section>
+
+      {templates !== null && (
+        <Sugeridas
+          pendientes={STARTERS.filter((s) => !templates.some((t) => t.name === s.name))}
+          onElegir={(s) => {
+            abrir(s);
+            requestAnimationFrame(() =>
+              document.getElementById("tpl-list-title")?.scrollIntoView({ behavior: "smooth" })
+            );
+          }}
+        />
+      )}
     </div>
+  );
+}
+
+/**
+ * Treviño AI — las plantillas sugeridas que todavía no creas. Ninguna se manda
+ * sola: «Revisar y mandar» abre el formulario ya lleno y el dueño decide.
+ */
+function Sugeridas({
+  pendientes,
+  onElegir,
+}: {
+  pendientes: PlantillaSugerida[];
+  onElegir: (s: PlantillaSugerida) => void;
+}) {
+  if (pendientes.length === 0) return null;
+  return (
+    <section className="space-y-3" aria-labelledby="tpl-sugeridas-title">
+      <div>
+        <h3 id="tpl-sugeridas-title" className="text-base font-semibold">
+          Sugeridas para tu negocio
+        </h3>
+        <p className="text-xs text-muted-foreground">
+          Tú eliges cuáles mandar a revisión de Meta. Al crearla desaparece de aquí y pasa a «Tus plantillas».
+        </p>
+      </div>
+      <ul className="space-y-2">
+        {pendientes.map((s) => (
+          <li key={s.name} className="rounded-lg border border-dashed bg-card p-4">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div className="min-w-0">
+                <p className="text-sm font-medium">{s.title}</p>
+                <p className="mt-0.5 text-xs text-muted-foreground">
+                  <span className="font-mono">{s.name}</span> · {CATEGORY[s.category].label} · {s.para}
+                </p>
+              </div>
+              <Button size="sm" variant="outline" onClick={() => onElegir(s)}>
+                <Send className="h-4 w-4" />
+                Revisar y mandar
+              </Button>
+            </div>
+            <p className="mt-3 whitespace-pre-wrap text-sm">{s.body}</p>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -343,15 +385,18 @@ function HowItWorks({ defaultOpen }: { defaultOpen: boolean }) {
 function CreateForm({
   onCreated,
   onCancel,
+  initial = null,
 }: {
   onCreated: () => void;
   onCancel: () => void;
+  /** Treviño AI: la sugerida con la que se abre, ya llena (null = en blanco). */
+  initial?: PlantillaSugerida | null;
 }) {
-  const [name, setName] = useState("");
+  const [name, setName] = useState(initial?.name ?? "");
   const [language, setLanguage] = useState(DEFAULT_TEMPLATE_LANGUAGE);
-  const [category, setCategory] = useState<Category>("UTILITY");
-  const [body, setBody] = useState("");
-  const [examples, setExamples] = useState<string[]>([]);
+  const [category, setCategory] = useState<Category>(initial?.category ?? "UTILITY");
+  const [body, setBody] = useState(initial?.body ?? "");
+  const [examples, setExamples] = useState<string[]>(initial?.examples ?? []);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
