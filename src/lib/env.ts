@@ -66,6 +66,10 @@ export const envSchema = z.object({
   // Módulo de la agencia: el nombre que da el cliente (o su empresa) pasa a ser
   // el nombre del contacto en lugar del de su perfil de WhatsApp. Ej.: NOMBRE_REAL=on
   NOMBRE_REAL: z.string().optional(),
+  // Módulo de la agencia: números (solo dígitos, separados por coma) cuyo
+  // `/reset` borra sus datos del CRM para volver a probar como cliente nuevo.
+  // Deben estar también en TESTER_WA_IDS del cerebro. Vacía = apagado.
+  RESET_BORRA_NUMEROS: z.string().optional(),
   // Módulo de la agencia: el agente aprende de sus traspasos. Cuando una persona
   // atiende una conversación que el agente pasó, la IA propone preguntas y
   // respuestas para el conocimiento; el dueño las aprueba en la pantalla Agente.

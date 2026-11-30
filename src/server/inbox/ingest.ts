@@ -26,6 +26,7 @@ import { registrarAnuncioDeOrigen } from "@/server/attribution/store";
 import { onLeadActivity } from "@/server/inbox/lead-activity";
 import { despachoActivo } from "@/server/brains/config";
 import { despacharAlCerebro } from "@/server/dispatch/encolar";
+import { reactivarSiEsReset } from "@/server/reset-pruebas";
 import { pausarIaPorRespuestaManual } from "@/server/inbox/pausa-manual";
 import { devolverALaIaSiToca } from "@/server/inbox/reactivacion";
 import { registrarReaccionWhatsApp } from "@/server/inbox/reacciones";
@@ -662,6 +663,15 @@ export async function ingestInboundMessage(input: {
   // 074: las partes de un grupo que no son la última, y lo que el cerebro no
   // sabe leer, se quedan en la bandeja sin abrir un turno.
   if (input.despertar === false) return { conversationId: conversation.id, contactId: contact.id };
+
+  // Módulo de la agencia: el `/reset` de un número de prueba llega al cerebro
+  // aunque la IA esté en pausa. Para cualquier otra persona no hace nada.
+  await reactivarSiEsReset({
+    organizationId,
+    conversationId: conversation.id,
+    contact,
+    text: input.text,
+  });
 
   // 076: una pausa vencida, o un traspaso que el equipo dejó de atender, se
   // levanta con este mensaje del cliente, que es el que abre la ventana. Antes

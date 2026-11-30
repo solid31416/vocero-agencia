@@ -42,7 +42,9 @@ trae agente.
 11. `GET /api/conversations` → esa conversación vuelve con `aiEnabled: true` y
     sin `handoffAt`; el lead está en la PRIMERA etapa del pipeline.
 12. El historial de mensajes del inbox sigue completo: el reset es de estado,
-    no borra auditoría.
+    no borra auditoría. Excepción (módulo de la agencia): si el contacto está en
+    `RESET_BORRA_NUMEROS` y mandó `/reset` hace menos de 10 minutos, se borran
+    sus datos de prueba. Vacía (por defecto), este punto vale para todos.
 13. `POST /api/bot/reset` sin key → **401**.
 
 ## Perfil del agente y knowledge base

@@ -137,7 +137,7 @@
     "/api/bot/reset": {
       "post": {
         "summary": "Reiniciar una conversación de pruebas",
-        "description": "Ficha limpia, IA reactivada y etapa al inicio. Para las líneas de prueba del dueño.",
+        "description": "IA reactivada y etapa al inicio; el historial se conserva. Para las líneas de prueba del dueño. Si el contacto está en `RESET_BORRA_NUMEROS` y mandó `/reset` hace menos de 10 minutos, además se BORRAN sus mensajes anteriores, ficha, notas, citas y prospecto (irreversible).",
         "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "required": ["conversationId"], "properties": { "conversationId": { "type": "string" } } } } } },
         "responses": {
           "200": { "description": "Hecho", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Ok" } } } },

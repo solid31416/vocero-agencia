@@ -5,6 +5,7 @@ import { apiError, parseBody } from "@/lib/api";
 import { requireBotKey, resolveInstanceOrg } from "@/server/bot/auth";
 import { publish } from "@/server/events/bus";
 import { moveLeadToStage } from "@/server/leads/stage-history";
+import { borrarDatosDePrueba } from "@/server/reset-pruebas";
 
 export const dynamic = "force-dynamic";
 
@@ -17,6 +18,9 @@ const bodySchema = z.object({
  * reactivada (sale del handoff) y lead de vuelta a la primera etapa. El
  * historial del inbox NO se borra: es auditoría. Lo invoca el cerebro externo
  * cuando un número de su allowlist manda `/reset`.
+ *
+ * Módulo de la agencia: si el contacto está en `RESET_BORRA_NUMEROS` y acaba de
+ * mandar `/reset`, sí se borran sus datos de prueba (`server/reset-pruebas`).
  */
 export async function POST(req: Request) {
   const denied = requireBotKey(req);
@@ -46,6 +50,14 @@ export async function POST(req: Request) {
     .limit(1);
   const conv = rows[0];
   if (!conv) return apiError(404, "not_found", "Conversación no encontrada");
+
+  if (await borrarDatosDePrueba(organizationId, conv.id)) {
+    publish(organizationId, {
+      type: "conversation.updated",
+      data: { conversation: { id: conv.id } },
+    });
+    return Response.json({ ok: true });
+  }
 
   await db
     .update(schema.conversation)
