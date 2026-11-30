@@ -46,6 +46,9 @@ export function bookingErrorStatus(code: BookingError["code"]): number {
       return 422;
     case "slot_taken":
     case "slot_not_offered":
+    case "already_booked":
+    case "which_booking":
+    case "offer_not_seen":
       return 409;
   }
 }
@@ -55,7 +58,11 @@ export function bookingErrorResponse(err: unknown): Response {
   if (!(err instanceof BookingError)) throw err;
   const code = err.code === "invalid" ? "invalid_body" : err.code;
   return Response.json(
-    { error: { code, message: err.message }, slots: err.slots },
+    {
+      error: { code, message: err.message },
+      slots: err.slots,
+      ...(err.bookings.length > 0 ? { bookings: err.bookings } : {}),
+    },
     { status: bookingErrorStatus(err.code) }
   );
 }

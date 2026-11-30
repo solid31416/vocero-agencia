@@ -5,6 +5,7 @@ import { dayLabelInTz, timeInTz } from "@/lib/time/slots";
 import { agendaEnabled } from "@/server/agenda/flag";
 import { getSettings } from "@/server/agenda/settings";
 import { listBarberos, type AgendaDeBarbero } from "@/server/agenda/barberos";
+import { personaDeNotas } from "@/server/barberia/para-quien";
 
 /**
  * 015 — Las citas del contacto, para el contexto de un cerebro externo
@@ -62,6 +63,8 @@ export type CitaEnContexto = {
   meetingLink: string | null;
   /** true ⇒ la cita existe pero el proveedor aún no entregó el enlace. */
   linkPending: boolean;
+  /** Barbería — para quién es («hijo»). Falta en la del propio cliente. */
+  paraQuien?: string;
 };
 
 export type EstadoCerrada = "cancelada" | "no_show" | "realizada";
@@ -92,6 +95,11 @@ export type CitasEnContexto = {
   unresolved: CitaEnContexto | null;
   lastClosed: CitaCerrada | null;
   /**
+   * Barbería — TODAS las que vienen (`next` es la primera). Solo si son dos o
+   * más, p. ej. la del papá y la del hijo: con una basta `next`.
+   */
+  upcoming?: CitaEnContexto[];
+  /**
    * Barbería (vocero-cloud 233) — los barberos activos, cada uno con su
    * agenda. Con esto Nea pregunta con quién antes de ofrecer y manda
    * `agendaId` al pedir horarios. Falta sin barberos: una sola agenda.
@@ -112,27 +120,40 @@ export type FilaCita = {
   updatedAt: Date;
   /** Barbería — con quién es; null sin barbero. */
   barberoName?: string | null;
+  notes?: string | null;
 };
+
+/** Barbería — la cita en palabras: "hoy lunes, 14 de septiembre, 10:30 con Beto". */
+export function etiquetaDeCita(
+  cita: { scheduledAt: Date; barberoName?: string | null },
+  timezone: string,
+  now: Date
+): string {
+  const startUtc = cita.scheduledAt.toISOString();
+  const con = cita.barberoName ? ` con ${cita.barberoName}` : "";
+  return `${dayLabelInTz(startUtc, timezone, now)}, ${timeInTz(startUtc, timezone)}${con}`;
+}
 
 function forma(fila: FilaCita, timezone: string, now: Date) {
   const startUtc = fila.scheduledAt.toISOString();
-  const con = fila.barberoName ? ` con ${fila.barberoName}` : "";
   return {
     id: fila.id,
     startUtc,
     endUtc: new Date(
       fila.scheduledAt.getTime() + fila.durationMinutes * 60_000
     ).toISOString(),
-    label: `${dayLabelInTz(startUtc, timezone, now)}, ${timeInTz(startUtc, timezone)}${con}`,
+    label: etiquetaDeCita(fila, timezone, now),
   };
 }
 
 function vigente(fila: FilaCita, timezone: string, now: Date): CitaEnContexto {
+  const paraQuien = personaDeNotas(fila.notes);
   return {
     ...forma(fila, timezone, now),
     status: "agendada",
     meetingLink: fila.meetingLink,
     linkPending: fila.linkPending,
+    ...(paraQuien ? { paraQuien } : {}),
   };
 }
 
@@ -163,9 +184,10 @@ export function citasEnContexto(
   const agendadas = sesiones.filter((f) => f.status === "agendada");
   const t = now.getTime();
 
-  const next = agendadas
+  const porVenir = agendadas
     .filter((f) => f.scheduledAt.getTime() >= t)
-    .sort((a, b) => a.scheduledAt.getTime() - b.scheduledAt.getTime())[0];
+    .sort((a, b) => a.scheduledAt.getTime() - b.scheduledAt.getTime());
+  const next = porVenir[0];
 
   const unresolved = agendadas
     .filter((f) => {
@@ -186,6 +208,9 @@ export function citasEnContexto(
     next: next ? vigente(next, timezone, now) : null,
     unresolved: unresolved ? vigente(unresolved, timezone, now) : null,
     lastClosed: lastClosed ? cerrada(lastClosed, timezone, now) : null,
+    ...(porVenir.length > 1
+      ? { upcoming: porVenir.map((f) => vigente(f, timezone, now)) }
+      : {}),
   };
 }
 
@@ -245,6 +270,7 @@ async function leerCitas(
         linkPending: schema.booking.linkPending,
         updatedAt: schema.booking.updatedAt,
         barberoId: schema.booking.barberoId,
+        notes: schema.booking.notes,
       })
       .from(schema.booking)
       .where(

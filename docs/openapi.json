@@ -169,8 +169,8 @@
     "/api/bot/bookings": {
       "post": {
         "summary": "Reservar una cita (con la agenda encendida)",
-        "description": "Solo un horario que se le ofreció a esa conversación.",
-        "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "required": ["conversationId", "startUtc"], "properties": { "conversationId": { "type": "string" }, "startUtc": { "type": "string", "format": "date-time" }, "notes": { "type": ["string", "null"] }, "agendaId": { "type": ["string", "null"], "description": "Con quién. Tiene que estar libre a esa hora; sin él, con quien se ofreció." } } } } } },
+        "description": "Solo un horario que se le ofreció a esa conversación. Si el contacto ya tiene una cita por venir, no se aparta otra salvo que `paraQuien` diga que es para otra persona y ese horario se haya ofrecido antes del último mensaje del cliente.",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "required": ["conversationId", "startUtc"], "properties": { "conversationId": { "type": "string" }, "startUtc": { "type": "string", "format": "date-time" }, "notes": { "type": ["string", "null"] }, "agendaId": { "type": ["string", "null"], "description": "Con quién. Tiene que estar libre a esa hora; sin él, con quien se ofreció." }, "paraQuien": { "type": ["string", "null"], "maxLength": 60, "description": "Para quién es («hijo»); «cliente» es el propio contacto. Una cita por venir por persona." } } } } } },
         "responses": {
           "201": { "description": "Reservada", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Cita" } } } },
           "404": { "description": "Sin agenda (vacío) o no existe la conversación." },
@@ -180,7 +180,7 @@
       },
       "patch": {
         "summary": "Mover la próxima cita (con la agenda encendida)",
-        "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "required": ["conversationId", "startUtc"], "properties": { "conversationId": { "type": "string" }, "startUtc": { "type": "string", "format": "date-time" }, "agendaId": { "type": ["string", "null"], "description": "Con quién queda. Tiene que estar libre a esa hora; sin él, con quien se ofreció." } } } } } },
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "required": ["conversationId", "startUtc"], "properties": { "conversationId": { "type": "string" }, "startUtc": { "type": "string", "format": "date-time" }, "agendaId": { "type": ["string", "null"], "description": "Con quién queda. Tiene que estar libre a esa hora; sin él, con quien se ofreció." }, "paraQuien": { "type": ["string", "null"], "maxLength": 60, "description": "Cuál se mueve, por persona. Obligatorio si hay más de una por venir." } } } } } },
         "responses": {
           "200": { "description": "Movida", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Cita" } } } },
           "404": { "description": "Sin agenda (vacío), o no hay cita que mover." },
@@ -238,7 +238,7 @@
       "NoEncontrada": { "description": "No existe la conversación.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
       "SinOrganizacion": { "description": "`no_org`: la instancia aún no tiene organización.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
       "Invalido": { "description": "Cuerpo o parámetros inválidos.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
-      "ConflictoDeAgenda": { "description": "`slot_taken` (se ocupó) o `slot_not_offered` (no se le ofreció a esta conversación); trae `slots` frescos para volver a ofrecer.", "content": { "application/json": { "schema": { "allOf": [{ "$ref": "#/components/schemas/Error" }, { "type": "object", "properties": { "slots": { "type": "array", "items": { "$ref": "#/components/schemas/Hueco" } } } }] } } } }
+      "ConflictoDeAgenda": { "description": "`slot_taken` (se ocupó) o `slot_not_offered` (no se le ofreció a esta conversación); trae `slots` frescos para volver a ofrecer. `already_booked` (ya tiene cita; no se apartó otra) y `which_booking` (tiene varias y no queda claro cuál mover) traen `bookings`, sus citas por venir. `offer_not_seen`: para una segunda cita, primero ofrécele el horario y espera a que lo acepte.", "content": { "application/json": { "schema": { "allOf": [{ "$ref": "#/components/schemas/Error" }, { "type": "object", "properties": { "slots": { "type": "array", "items": { "$ref": "#/components/schemas/Hueco" } } } }] } } } }
     },
     "schemas": {
       "Error": { "type": "object", "required": ["error"], "properties": { "error": { "type": "object", "required": ["code", "message"], "properties": { "code": { "type": "string" }, "message": { "type": "string" } } } } },
@@ -251,7 +251,7 @@
           "conversation": { "type": "object", "properties": { "id": { "type": "string" }, "aiEnabled": { "type": "boolean" }, "handoffAt": { "type": ["string", "null"] }, "windowOpen": { "type": "boolean" }, "windowRemainingMs": { "type": ["integer", "null"] } } },
           "lead": { "type": ["object", "null"], "properties": { "id": { "type": "string" }, "stageName": { "type": "string" }, "nextStages": { "type": "array", "description": "038 — A qué etapas puede moverlo el cerebro con `POST /api/bot/stage`: las abiertas después de la actual, en el orden del pipeline. Vacía en la última abierta o en una de cierre.", "items": { "type": "object", "required": ["id", "name"], "properties": { "id": { "type": "string" }, "name": { "type": "string" } } } } } },
           "adOrigen": { "type": ["object", "null"], "description": "031 — De qué anuncio llegó la persona.", "properties": { "headline": { "type": ["string", "null"] }, "body": { "type": ["string", "null"] }, "sourceType": { "type": ["string", "null"] }, "sourceUrl": { "type": ["string", "null"] }, "hasCtwaClid": { "type": "boolean" }, "capturedAt": { "type": "string" } } },
-          "booking": { "type": "object", "description": "Solo con la agenda encendida.", "additionalProperties": true }
+          "booking": { "type": "object", "description": "Solo con la agenda encendida. Con dos citas por venir o más, `upcoming` las trae todas; `paraQuien` va en la que es para otra persona.", "additionalProperties": true }
         }
       },
       "Perfil": {

@@ -141,9 +141,11 @@ vi.mock("@/lib/db", () => ({
 }));
 
 function primeLookups() {
-  // 1) la conversación, 2) el nombre del contacto, 3) el lead
+  // 1) la conversación, 2) el nombre del contacto, 3) sus citas por venir
+  // (ninguna), 4) el lead
   selectRows.push([{ contactId: "ct_1", isTest: false }]);
   selectRows.push([{ name: "Ana" }]);
+  selectRows.push([]);
   selectRows.push([{ id: "ld_1" }]);
 }
 

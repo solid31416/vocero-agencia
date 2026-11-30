@@ -40,6 +40,31 @@ function cita(extra: Partial<FilaCita> = {}): FilaCita {
   };
 }
 
+describe("Barbería — la cita del cliente y la de su hijo", () => {
+  const antes = new Date("2026-09-14T15:00:00.000Z");
+  const hijo = cita({
+    id: "bk_2",
+    scheduledAt: new Date("2026-09-14T17:00:00.000Z"),
+    notes: "Para: hijo",
+  });
+
+  it("con dos por venir van las dos, en orden y con para quién es", () => {
+    const { next, upcoming } = citasEnContexto([hijo, cita()], TZ, antes);
+    expect(next!.id).toBe("bk_1");
+    expect(upcoming!.map((c) => [c.id, c.paraQuien])).toEqual([
+      ["bk_1", undefined],
+      ["bk_2", "hijo"],
+    ]);
+  });
+
+  it("con una sola basta `next`, y una que ya pasó no cuenta", () => {
+    expect(citasEnContexto([hijo], TZ, antes).next).toMatchObject({ paraQuien: "hijo" });
+    expect(citasEnContexto([hijo], TZ, antes)).not.toHaveProperty("upcoming");
+    const entreLasDos = new Date("2026-09-14T16:45:00.000Z");
+    expect(citasEnContexto([hijo, cita()], TZ, entreLasDos)).not.toHaveProperty("upcoming");
+  });
+});
+
 describe("la forma de una cita en el contexto", () => {
   it("la etiqueta dice el DÍA en palabras, relativo a ahora, en la zona del negocio", () => {
     // Con la corta («lun 14 sep, 10:30») un modelo no tiene cómo saber que

@@ -14,15 +14,24 @@ import { scoped } from "@/lib/db/tenant";
 /** Barbería — `barberoId`: con quién se ofreció (null/ausente sin barberos). */
 export type OfferedSlot = { startUtc: string; label: string; barberoId?: string | null };
 
-/** Reemplaza TODA la oferta de la conversación, en una transacción. */
+/** Barbería — `offeredAt`: desde cuándo está ofrecida esa hora. */
+export type SavedOffer = OfferedSlot & { offeredAt: Date };
+
+/**
+ * Reemplaza TODA la oferta de la conversación, en una transacción.
+ *
+ * Barbería — una hora que ya estaba ofrecida conserva desde cuándo: el agente
+ * vuelve a consultar antes de apartar, y eso no la hace nueva para el cliente.
+ */
 export async function replaceOffers(
   organizationId: string,
   conversationId: string,
   slots: OfferedSlot[]
 ): Promise<void> {
   const db = getDb();
+  const ahora = new Date();
   await db.transaction(async (tx) => {
-    await tx
+    const previas = await tx
       .delete(schema.offeredSlot)
       .where(
         scoped(
@@ -30,8 +39,13 @@ export async function replaceOffers(
           organizationId,
           eq(schema.offeredSlot.conversationId, conversationId)
         )
-      );
+      )
+      .returning({
+        startUtc: schema.offeredSlot.startUtc,
+        offeredAt: schema.offeredSlot.offeredAt,
+      });
     if (slots.length === 0) return;
+    const desde = new Map(previas.map((p) => [p.startUtc.getTime(), p.offeredAt]));
     await tx.insert(schema.offeredSlot).values(
       slots.map((s) => ({
         id: newId("offeredSlot"),
@@ -40,6 +54,7 @@ export async function replaceOffers(
         startUtc: new Date(s.startUtc),
         label: s.label,
         barberoId: s.barberoId ?? null,
+        offeredAt: desde.get(Date.parse(s.startUtc)) ?? ahora,
       }))
     );
   });
@@ -48,13 +63,14 @@ export async function replaceOffers(
 export async function getOffers(
   organizationId: string,
   conversationId: string
-): Promise<OfferedSlot[]> {
+): Promise<SavedOffer[]> {
   const db = getDb();
   const rows = await db
     .select({
       startUtc: schema.offeredSlot.startUtc,
       label: schema.offeredSlot.label,
       barberoId: schema.offeredSlot.barberoId,
+      offeredAt: schema.offeredSlot.offeredAt,
     })
     .from(schema.offeredSlot)
     .where(
@@ -70,6 +86,7 @@ export async function getOffers(
     startUtc: r.startUtc.toISOString(),
     label: r.label,
     barberoId: r.barberoId,
+    offeredAt: r.offeredAt,
   }));
 }
 
@@ -98,10 +115,10 @@ export async function clearOffers(
  * inventa "el martes a las 10" con facilidad, y comparar exacto convierte eso
  * en un rechazo con la lista de lo que sí se ofreció.
  */
-export function findOffered(
-  offers: OfferedSlot[],
+export function findOffered<T extends OfferedSlot>(
+  offers: T[],
   whenISO: string
-): OfferedSlot | null {
+): T | null {
   const target = Date.parse(whenISO);
   if (Number.isNaN(target)) return null;
   return offers.find((o) => Date.parse(o.startUtc) === target) ?? null;

@@ -29,12 +29,19 @@ const createSchema = z.object({
   notes: z.string().nullish(),
   /** Barbería — con quién; sin él, con quien se ofreció ese horario. */
   agendaId: z.string().trim().min(1).nullish(),
+  /**
+   * Barbería — para quién es. Obligatorio si ya hay una cita por venir: sin
+   * él no se aparta otra.
+   */
+  paraQuien: z.string().trim().max(60).nullish(),
 });
 
 const rescheduleSchema = z.object({
   conversationId: z.string().min(1),
   startUtc: z.string().min(1),
   agendaId: z.string().trim().min(1).nullish(),
+  /** Barbería — cuál se mueve, si hay más de una por venir. */
+  paraQuien: z.string().trim().max(60).nullish(),
 });
 
 export async function POST(req: Request) {
@@ -54,6 +61,7 @@ export async function POST(req: Request) {
       // La regla innegociable: el agente solo reserva lo que ya ofreció.
       requireOffer: true,
       barberoId: body.data.agendaId ?? null,
+      paraQuien: body.data.paraQuien ?? null,
     });
     return Response.json(bookingPayload(result), { status: 201 });
   } catch (err) {
@@ -74,6 +82,7 @@ export async function PATCH(req: Request) {
       conversationId: body.data.conversationId,
       startUtc: body.data.startUtc,
       barberoId: body.data.agendaId ?? null,
+      paraQuien: body.data.paraQuien ?? null,
     });
     // 200 y no 201: mover una cita no crea un recurso nuevo.
     return Response.json(bookingPayload(result));

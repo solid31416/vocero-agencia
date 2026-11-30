@@ -62,6 +62,7 @@ const CITA = {
   creada: new Date("2026-11-30T18:30:58.000Z"),
   nombre: "Elena Ruiz",
   barbero: "Toño barber",
+  notas: null as string | null,
 };
 const LOCAL = {
   ...DATOS_LOCAL_VACIOS,
@@ -104,6 +105,13 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
+});
+
+it("la cita de otra persona dice para quién es", async () => {
+  baseCon([{ ...CITA, notas: "Para: mi hijo\nCon tijera" }], []);
+  expect(await completar()).toContain("*Nombre:* Elena\n*Para:* mi hijo\n*Barbero:*");
+  baseCon([CITA], []);
+  expect(await completar()).not.toContain("*Para:*");
 });
 
 describe("lo que dice", () => {

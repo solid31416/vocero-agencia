@@ -1,8 +1,10 @@
-import { getTableName, type Table } from "drizzle-orm";
+import { getTableName, type SQL, type Table } from "drizzle-orm";
+import { PgDialect } from "drizzle-orm/pg-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
- * Barbería — agendar es ver el calendario del barbero que pidió el cliente:
+ * Barbería — una cita por venir por persona (abajo, «no duplicar»), y
+ * agendar es ver el calendario del barbero que pidió el cliente:
  * si está libre a esa hora, se aparta con él; si no, no se guarda nada y salen
  * SUS horarios. Las rutas, la cita y la disponibilidad son las de verdad; lo
  * falso es lo que se lee y se escribe en la base.
@@ -15,9 +17,20 @@ const A_LAS_11 = "2026-12-01T17:00:00.000Z";
 
 const h = vi.hoisted(() => ({
   ocupado: [] as unknown[],
+  /** Las citas por venir del cliente. */
+  suyas: [] as Record<string, unknown>[],
+  /** Cuándo escribió el cliente por última vez. */
+  ultimo: null as Date | null,
   insertadas: [] as Record<string, unknown>[],
   movidas: [] as Record<string, unknown>[],
-  ofertas: [] as { startUtc: string; label: string; barberoId?: string | null }[],
+  /** A qué cita se le escribió en cada cambio de hora. */
+  buscadas: [] as unknown[][],
+  ofertas: [] as {
+    startUtc: string;
+    label: string;
+    barberoId?: string | null;
+    offeredAt?: Date;
+  }[],
   reemplazos: [] as { startUtc: string; barberoId?: string | null }[][],
 }));
 
@@ -38,19 +51,31 @@ vi.mock("@/lib/db", async (original) => {
     isTest: false,
     ...v,
   });
-  const select = () => {
+  const select = (campos?: object) => {
     let tabla = "";
     const c: Record<string, unknown> = {};
     c.from = (t: Table) => {
       tabla = getTableName(t);
       return c;
     };
-    for (const m of ["where", "orderBy", "leftJoin"]) c[m] = () => c;
+    let params: unknown[] = [];
+    c.where = (w: SQL) => {
+      params = new PgDialect().sqlToQuery(w).params;
+      return c;
+    };
+    for (const m of ["orderBy", "leftJoin"]) c[m] = () => c;
     const filas = (conLimite: boolean): unknown[] => {
-      if (tabla === "conversation") return [{ id: "cv_1", contactId: "ct_1", isTest: false }];
-      if (tabla === "contact") return [{ name: "Elena" }];
-      // Con límite es la cita que se va a mover; sin él, lo que ocupa agenda.
-      if (tabla === "booking") return conLimite ? [cita({})] : h.ocupado;
+      if (tabla === "conversation")
+        return [{ id: "cv_1", contactId: "ct_1", isTest: false, lastInboundAt: h.ultimo }];
+      if (tabla === "contact") return [{ name: "Elena Ruiz" }];
+      // Con límite son las citas del cliente (o la que se pide por su id);
+      // sin él, lo que ocupa agenda.
+      if (tabla === "booking") {
+        if (!conLimite || campos) return h.ocupado;
+        const suyas = h.suyas.map(cita);
+        const pedida = suyas.filter((s) => params.includes(s.id));
+        return pedida.length > 0 ? pedida : suyas;
+      }
       return [];
     };
     c.limit = () => Promise.resolve(filas(true));
@@ -71,9 +96,12 @@ vi.mock("@/lib/db", async (original) => {
       }),
       update: () => ({
         set: (v: Record<string, unknown>) => ({
-          where: () => ({
+          where: (w: SQL) => ({
             returning: async () => {
-              if (v.scheduledAt) h.movidas.push(v);
+              if (v.scheduledAt) {
+                h.movidas.push(v);
+                h.buscadas.push(new PgDialect().sqlToQuery(w).params);
+              }
               return [cita({ ...h.insertadas[0], ...v })];
             },
           }),
@@ -133,6 +161,15 @@ vi.mock("@/server/events/bus", () => ({ publish: () => {} }));
 import { GET } from "@/app/api/bot/availability/route";
 import { PATCH, POST } from "@/app/api/bot/bookings/route";
 
+/** La cita que el cliente ya tiene: jueves 3 a las 10:00 con pichibarber. */
+const LA_SUYA = {};
+const LA_DEL_HIJO = {
+  id: "bk_hijo",
+  scheduledAt: new Date("2026-12-03T17:00:00.000Z"),
+  barberoId: "brb_tono",
+  notes: "Para: hijo",
+};
+
 const ocupa = (barberoId: string, inicio: string) => ({
   id: `bk_${barberoId}`,
   scheduledAt: new Date(inicio),
@@ -168,6 +205,7 @@ async function reserva(metodo: "POST" | "PATCH", cuerpo: object) {
       label?: string;
       error?: { code: string };
       slots?: { startUtc: string; label: string }[];
+      bookings?: { startUtc: string; label: string; paraQuien: string | null }[];
     },
   };
 }
@@ -176,14 +214,19 @@ beforeEach(() => {
   vi.useFakeTimers({ now: AHORA, toFake: ["Date"] });
   vi.stubEnv("AGENDA", "on");
   h.ocupado = [ocupa("brb_tono", A_LAS_11)];
+  h.suyas = [];
+  // Se le ofreció a las 7:58 y contestó a las 7:59.
+  h.ultimo = new Date("2026-12-01T13:59:00.000Z");
   h.insertadas.length = 0;
   h.movidas.length = 0;
+  h.buscadas.length = 0;
   h.reemplazos.length = 0;
   // Lo que se ofreció en la consulta de todos: las 10 y las 11, con pichibarber.
   h.ofertas = [A_LAS_10, A_LAS_11].map((startUtc) => ({
     startUtc,
     label: "con pichibarber",
     barberoId: "brb_pichi",
+    offeredAt: new Date("2026-12-01T13:58:00.000Z"),
   }));
 });
 afterEach(() => {
@@ -261,7 +304,119 @@ describe("apartar", () => {
   });
 });
 
+describe("no duplicar", () => {
+  it.each([
+    ["la misma hora", { startUtc: A_LAS_10, agendaId: "brb_pichi" }],
+    ["otra hora", { startUtc: A_LAS_11, agendaId: "brb_pichi" }],
+    ["otro barbero que está libre", { startUtc: A_LAS_10, agendaId: "brb_tono" }],
+    ["diciendo que es para el mismo cliente", { startUtc: A_LAS_10, paraQuien: "cliente" }],
+    ["con su nombre", { startUtc: A_LAS_10, paraQuien: "Elena" }],
+  ])("si ya tiene cita, otro «sí» no aparta otra: %s", async (_caso, cuerpo) => {
+    h.suyas = [LA_SUYA];
+    const r = await reserva("POST", cuerpo);
+    expect(r.status).toBe(409);
+    expect(r.body.error!.code).toBe("already_booked");
+    // Dice la cita de verdad, con su día, hora y barbero.
+    expect(r.body.bookings).toEqual([
+      {
+        startUtc: "2026-12-03T16:00:00.000Z",
+        label: "jueves, 3 de diciembre, 10:00 con pichibarber",
+        paraQuien: null,
+      },
+    ]);
+    expect(h.insertadas).toHaveLength(0);
+  });
+
+  it("también sin oferta vigente, que es lo que queda después de apartar", async () => {
+    h.suyas = [LA_SUYA];
+    h.ofertas = [];
+    const r = await reserva("POST", { startUtc: A_LAS_10 });
+    expect(r.body.error!.code).toBe("already_booked");
+  });
+
+  it("la del hijo sí se aparta, y la cita dice para quién es", async () => {
+    h.suyas = [LA_SUYA];
+    const r = await reserva("POST", { startUtc: A_LAS_10, paraQuien: "mi hijo" });
+    expect(r.status).toBe(201);
+    expect(h.insertadas).toHaveLength(1);
+    expect(h.insertadas[0]).toMatchObject({ notes: "Para: mi hijo" });
+  });
+
+  it.each(["hijo", "mi hijo", "Su Hijo", "para mi hijo"])(
+    "un segundo «sí» a la del hijo no la repite (%s)",
+    async (paraQuien) => {
+      h.suyas = [LA_SUYA, LA_DEL_HIJO];
+      const r = await reserva("POST", { startUtc: A_LAS_10, paraQuien });
+      expect(r.body.error!.code).toBe("already_booked");
+      expect(r.body.bookings!.map((b) => b.paraQuien)).toEqual(["hijo"]);
+      expect(h.insertadas).toHaveLength(0);
+    }
+  );
+
+  it("si al repetir la llama de otra forma, tampoco: el cliente no ha visto ese horario", async () => {
+    h.suyas = [LA_SUYA, LA_DEL_HIJO];
+    // El agente volvió a consultar DESPUÉS del «sí», en este mismo turno.
+    h.ofertas = h.ofertas.map((o) => ({ ...o, offeredAt: AHORA }));
+    const r = await reserva("POST", { startUtc: A_LAS_10, paraQuien: "Mateo" });
+    expect(r.status).toBe(409);
+    expect(r.body.error!.code).toBe("offer_not_seen");
+    // Los horarios siguen valiendo: si el cliente acepta uno, se aparta.
+    expect(r.body.slots).toHaveLength(2);
+    expect(h.insertadas).toHaveLength(0);
+  });
+
+  it("la primera cita no espera: puede pedir la hora y apartarla de una vez", async () => {
+    h.ofertas = h.ofertas.map((o) => ({ ...o, offeredAt: AHORA }));
+    expect((await reserva("POST", { startUtc: A_LAS_10 })).status).toBe(201);
+    expect(h.insertadas[0]).toMatchObject({ notes: null });
+  });
+
+  it("si solo existe la del hijo, la del cliente hay que pedirla diciéndolo", async () => {
+    h.suyas = [LA_DEL_HIJO];
+    const sin = await reserva("POST", { startUtc: A_LAS_10 });
+    expect(sin.body.error!.code).toBe("already_booked");
+    const con = await reserva("POST", { startUtc: A_LAS_10, paraQuien: "cliente" });
+    expect(con.status).toBe(201);
+    expect(h.insertadas[0]).toMatchObject({ notes: null });
+  });
+});
+
 describe("mover", () => {
+  beforeEach(() => {
+    h.suyas = [LA_SUYA];
+  });
+
+  it("con dos citas y sin decir cuál, no mueve ninguna y dice las dos", async () => {
+    h.suyas = [LA_SUYA, LA_DEL_HIJO];
+    const r = await reserva("PATCH", { startUtc: A_LAS_10 });
+    expect(r.status).toBe(409);
+    expect(r.body.error!.code).toBe("which_booking");
+    expect(r.body.bookings!.map((b) => b.paraQuien)).toEqual([null, "hijo"]);
+    expect(h.movidas).toHaveLength(0);
+  });
+
+  it.each([
+    ["mi hijo", "bk_hijo"],
+    ["cliente", "bk_1"],
+  ])("con dos citas mueve la que dijo: %s", async (paraQuien, id) => {
+    h.suyas = [LA_SUYA, LA_DEL_HIJO];
+    const r = await reserva("PATCH", { startUtc: A_LAS_10, agendaId: "brb_tiko", paraQuien });
+    expect(r.status).toBe(200);
+    expect(h.movidas).toHaveLength(1);
+    expect(h.buscadas.at(-1)).toContain(id);
+  });
+
+  it("no mueve la del cliente si pidió mover la de otra persona", async () => {
+    const r = await reserva("PATCH", { startUtc: A_LAS_10, paraQuien: "hijo" });
+    expect(r.body.error!.code).toBe("which_booking");
+    expect(h.movidas).toHaveLength(0);
+  });
+
+  it("sin citas, no hay nada que mover", async () => {
+    h.suyas = [];
+    expect((await reserva("PATCH", { startUtc: A_LAS_10 })).status).toBe(404);
+  });
+
   it("la pasa al barbero elegido", async () => {
     const r = await reserva("PATCH", { startUtc: A_LAS_10, agendaId: "brb_tono" });
     expect(r.status).toBe(200);

@@ -11,6 +11,13 @@ import {
 } from "@/server/agenda/availability";
 import { labelConBarbero } from "@/server/agenda/etiqueta";
 import { getSettings, type CalendarSettings } from "@/server/agenda/settings";
+import { listBarberos } from "@/server/agenda/barberos";
+import { etiquetaDeCita } from "@/server/agenda/context";
+import {
+  clavePersona,
+  notasConPersona,
+  personaDeNotas,
+} from "@/server/barberia/para-quien";
 import {
   clearOffers,
   findOffered,
@@ -36,6 +43,11 @@ import { publish } from "@/server/events/bus";
  *     único parcial; si se ocupó, se responde `slot_taken` con alternativas
  *     frescas y NO se crea nada. Nunca se confirma una reserva que no se creó.
  *
+ * Barbería — y una tercera: quien conduce la conversación aparta UNA cita por
+ * venir por persona. Si ya hay una, otra exige decir para quién es y que el
+ * cliente haya visto ese horario antes de aceptarlo. Un segundo «sí» del
+ * cliente no la duplica, diga lo que diga el modelo.
+ *
  * Y una regla de honestidad: la entrega de la reunión (el conector) corre
  * DESPUÉS de escribir la verdad del CRM y es best-effort. Si el proveedor está
  * caído, la cita se crea igual con el enlace pendiente — un tercero no puede
@@ -45,6 +57,9 @@ import { publish } from "@/server/events/bus";
 export type BookingErrorCode =
   | "slot_taken"
   | "slot_not_offered"
+  | "already_booked"
+  | "which_booking"
+  | "offer_not_seen"
   | "not_found"
   | "invalid";
 
@@ -56,18 +71,30 @@ export class BookingError extends Error {
    * es lo que sí se había ofrecido.
    */
   slots: OfferedSlot[];
+  /** Barbería — en `already_booked` y `which_booking`, las citas que ya tiene. */
+  bookings: CitaPorVenir[];
 
   constructor(
     code: BookingErrorCode,
     message: string,
-    slots: OfferedSlot[] = []
+    slots: OfferedSlot[] = [],
+    bookings: CitaPorVenir[] = []
   ) {
     super(message);
     this.name = "BookingError";
     this.code = code;
     this.slots = slots;
+    this.bookings = bookings;
   }
 }
+
+/** Barbería — una cita por venir, como se le dice al cliente. */
+export type CitaPorVenir = {
+  startUtc: string;
+  label: string;
+  /** `null`: la del propio cliente. */
+  paraQuien: string | null;
+};
 
 type BookingRow = typeof schema.booking.$inferSelect;
 
@@ -104,6 +131,8 @@ export async function createSessionBooking(input: {
    */
   barberoId?: string | null;
   servicioId?: string | null;
+  /** Barbería — para quién es, si lo dijo el agente (ver `para-quien.ts`). */
+  paraQuien?: string | null;
   now?: Date;
 }): Promise<BookingResult> {
   const db = getDb();
@@ -118,11 +147,13 @@ export async function createSessionBooking(input: {
   let isTest = false;
   let contactId = input.contactId ?? null;
   let contactName = "";
+  let ultimoDelCliente: Date | null = null;
   if (input.conversationId) {
     const rows = await db
       .select({
         contactId: schema.conversation.contactId,
         isTest: schema.conversation.isTest,
+        lastInboundAt: schema.conversation.lastInboundAt,
       })
       .from(schema.conversation)
       .where(
@@ -136,6 +167,7 @@ export async function createSessionBooking(input: {
     const conv = rows[0];
     if (!conv) throw new BookingError("not_found", "Conversación no encontrada");
     isTest = conv.isTest;
+    ultimoDelCliente = conv.lastInboundAt;
     contactId = contactId ?? conv.contactId;
   }
 
@@ -152,12 +184,49 @@ export async function createSessionBooking(input: {
         "Se necesita la conversación para validar la oferta"
       );
     }
+
+    // REGLA 3: una por persona. Va primero: si ya la tiene, da igual el horario.
+    const suyas = await citasPorVenir({
+      organizationId: input.organizationId,
+      conversationId: input.conversationId,
+      contactId,
+      isTest,
+      now: input.now ?? new Date(),
+    });
+    if (suyas.length > 0) {
+      const persona = input.paraQuien
+        ? clavePersona(input.paraQuien, contactName)
+        : null;
+      const repetidas =
+        persona === null ? suyas : suyas.filter((c) => personaDe(c, contactName) === persona);
+      if (repetidas.length > 0) {
+        throw new BookingError(
+          "already_booked",
+          "Ya hay una cita por venir; no se apartó otra",
+          [],
+          await describeCitas(input.organizationId, repetidas, settings, input.now)
+        );
+      }
+    }
+
     const offers = await getOffers(input.organizationId, input.conversationId);
     const ofrecido = findOffered(offers, input.startUtc);
     if (!ofrecido) {
       throw new BookingError(
         "slot_not_offered",
         "Ese horario no se ofreció en esta conversación",
+        offers
+      );
+    }
+    // La segunda cita solo sale de un horario que el cliente ya vio: ofrecido
+    // antes de su último mensaje, no en este mismo turno.
+    if (
+      suyas.length > 0 &&
+      !(ultimoDelCliente && ofrecido.offeredAt.getTime() < ultimoDelCliente.getTime())
+    ) {
+      throw new BookingError(
+        "offer_not_seen",
+        "El cliente todavía no ha visto ese horario para la otra cita",
         offers
       );
     }
@@ -211,7 +280,7 @@ export async function createSessionBooking(input: {
         // el que le tocó y sigue hablando con él al moverse o cancelarse.
         connector: settings.connector,
         isTest,
-        notes: input.notes ?? null,
+        notes: notasConPersona(input.notes, input.paraQuien, contactName),
         barberoId: slot.agenda?.id ?? null,
         servicioId: input.servicioId ?? null,
       })
@@ -381,6 +450,9 @@ export async function rescheduleBooking(input: {
  * Reprograma la PRÓXIMA cita activa de la conversación. Es el camino del
  * agente: mover una cita no debería obligar a pausar la IA y pasarle el
  * problema a un humano.
+ *
+ * Barbería — si hay varias (la suya y la de su hijo), hay que decir cuál.
+ * Mover la primera sin preguntar podría cambiar la de otra persona.
  */
 export async function rescheduleForConversation(input: {
   organizationId: string;
@@ -388,6 +460,8 @@ export async function rescheduleForConversation(input: {
   startUtc: string;
   /** Barbería — con quién queda; sin él, con quien se ofreció ese horario. */
   barberoId?: string | null;
+  /** Barbería — para quién es la que se mueve. */
+  paraQuien?: string | null;
   now?: Date;
 }): Promise<BookingResult> {
   const db = getDb();
@@ -421,33 +495,35 @@ export async function rescheduleForConversation(input: {
     );
   }
 
-  const rows = await db
-    .select()
-    .from(schema.booking)
-    .where(
-      scoped(
-        schema.booking.organizationId,
-        input.organizationId,
-        and(
-          eq(schema.booking.contactId, conv.contactId),
-          eq(schema.booking.kind, "session"),
-          eq(schema.booking.status, "agendada"),
-          // Igual que en el contexto: lo real y lo de prueba no se mezclan, y
-          // una prueba no mueve la cita que dejó otra corrida.
-          eq(schema.booking.isTest, conv.isTest),
-          conv.isTest
-            ? eq(schema.booking.conversationId, input.conversationId)
-            : undefined,
-          gte(schema.booking.scheduledAt, now)
-        )
-      )
-    )
-    .orderBy(asc(schema.booking.scheduledAt))
-    .limit(1);
-
-  const target = rows[0];
-  if (!target) {
+  const suyas = await citasPorVenir({
+    organizationId: input.organizationId,
+    conversationId: input.conversationId,
+    contactId: conv.contactId,
+    isTest: conv.isTest,
+    now,
+  });
+  if (suyas.length === 0) {
     throw new BookingError("not_found", "No hay una cita activa que mover");
+  }
+  let candidatas = suyas;
+  if (input.paraQuien) {
+    const nombre = await getContactName(input.organizationId, conv.contactId);
+    const persona = clavePersona(input.paraQuien, nombre);
+    candidatas = suyas.filter((c) => personaDe(c, nombre) === persona);
+  }
+  const target = candidatas.length === 1 ? candidatas[0] : undefined;
+  if (!target) {
+    throw new BookingError(
+      "which_booking",
+      "No queda claro cuál cita mover; no se movió ninguna",
+      [],
+      await describeCitas(
+        input.organizationId,
+        suyas,
+        await getSettings(input.organizationId),
+        input.now
+      )
+    );
   }
 
   // Barbería: con quien pidió el cliente o, si no dijo, con quien se ofreció.
@@ -470,6 +546,64 @@ export async function rescheduleForConversation(input: {
   });
   await clearOffers(input.organizationId, input.conversationId).catch(() => {});
   return result;
+}
+
+/** Más que suficientes para una familia; solo acota la lectura. */
+const MAX_POR_VENIR = 20;
+
+/** Las citas agendadas del contacto que aún no empiezan, de la más próxima a la última. */
+async function citasPorVenir(input: {
+  organizationId: string;
+  conversationId: string;
+  contactId: string;
+  isTest: boolean;
+  now: Date;
+}): Promise<BookingRow[]> {
+  return getDb()
+    .select()
+    .from(schema.booking)
+    .where(
+      scoped(
+        schema.booking.organizationId,
+        input.organizationId,
+        and(
+          eq(schema.booking.contactId, input.contactId),
+          eq(schema.booking.kind, "session"),
+          eq(schema.booking.status, "agendada"),
+          // Igual que en el contexto: lo real y lo de prueba no se mezclan, y
+          // una prueba no toca la cita que dejó otra corrida.
+          eq(schema.booking.isTest, input.isTest),
+          input.isTest
+            ? eq(schema.booking.conversationId, input.conversationId)
+            : undefined,
+          gte(schema.booking.scheduledAt, input.now)
+        )
+      )
+    )
+    .orderBy(asc(schema.booking.scheduledAt))
+    .limit(MAX_POR_VENIR);
+}
+
+function personaDe(cita: BookingRow, nombreDelCliente: string): string {
+  return clavePersona(personaDeNotas(cita.notes), nombreDelCliente);
+}
+
+async function describeCitas(
+  organizationId: string,
+  citas: BookingRow[],
+  settings: CalendarSettings,
+  now = new Date()
+): Promise<CitaPorVenir[]> {
+  const nombres = new Map((await listBarberos(organizationId)).map((b) => [b.id, b.name]));
+  return citas.map((c) => ({
+    startUtc: c.scheduledAt.toISOString(),
+    label: etiquetaDeCita(
+      { scheduledAt: c.scheduledAt, barberoName: c.barberoId ? nombres.get(c.barberoId) : null },
+      settings.timezone,
+      now
+    ),
+    paraQuien: personaDeNotas(c.notes),
+  }));
 }
 
 /** Idempotente: cancelar una cita ya cancelada no falla ni cambia nada. */

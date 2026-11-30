@@ -6,6 +6,7 @@ import { fechaYHora, primerNombre } from "@/lib/recordatorios";
 import { agendaEnabled } from "@/server/agenda/flag";
 import { getSettings } from "@/server/agenda/settings";
 import { leerDatosLocal } from "./local";
+import { personaDeNotas } from "./para-quien";
 
 /**
  * Barbería — la confirmación completa de una cita que apartó el agente.
@@ -30,6 +31,8 @@ export const TITULO_CONFIRMACION = "✅ *Tu cita quedó confirmada*";
 /** Pura: los datos de la cita como mensaje. Lo que falta no sale. */
 export function textoDeConfirmacion(d: {
   nombre: string | null;
+  /** Solo si es para otra persona, p. ej. «hijo». */
+  paraQuien?: string | null;
   barbero: string | null;
   cuando: Date;
   zona: string;
@@ -41,6 +44,7 @@ export function textoDeConfirmacion(d: {
     [TITULO_CONFIRMACION],
     [
       nombre && `*Nombre:* ${nombre}`,
+      d.paraQuien && `*Para:* ${d.paraQuien}`,
       d.barbero && `*Barbero:* ${d.barbero}`,
       `*Fecha:* ${fecha}`,
       `*Hora:* ${hora}`,
@@ -80,6 +84,7 @@ export async function completarConfirmacion(input: {
       .select({
         cuando: schema.booking.scheduledAt,
         creada: schema.booking.createdAt,
+        notas: schema.booking.notes,
         nombre: schema.contact.name,
         barbero: schema.barbero.name,
       })
@@ -131,7 +136,12 @@ export async function completarConfirmacion(input: {
     ]);
     // Lo que Nea agregó después de su frase (p. ej. un enlace) se conserva.
     const resto = text.slice(frase.length).trim();
-    const completa = textoDeConfirmacion({ ...cita, zona: ajustes.timezone, local });
+    const completa = textoDeConfirmacion({
+      ...cita,
+      paraQuien: personaDeNotas(cita.notas),
+      zona: ajustes.timezone,
+      local,
+    });
     return resto ? `${completa}\n\n${resto}` : completa;
   } catch (err) {
     // La cita ya existe: un dato que no se pudo leer no deja al cliente sin respuesta.
