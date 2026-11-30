@@ -159,7 +159,7 @@ function externalView(s: BrainStatusDto, now: number): RowView {
     return {
       tone: "warn",
       headline: capitalize(`${name ? `${name} · ` : ""}no está en línea`),
-      detail: `${health.host} ${problemLabel(health)}.${
+      detail: `El servicio del agente ${problemLabel(health)}.${
         keyConfigured ? ` ${capitalize(llamada)}.` : ""
       }`,
     };
@@ -193,13 +193,13 @@ function dispatchView(d: BrainDispatchDto, now: number): RowView {
   if (d.lastFailure && despachoFallando(d)) {
     return {
       tone: "warn",
-      headline: `Activo · ${d.host} · el último turno no llegó`,
+      headline: "Activo · el último turno no llegó",
       detail: `${capitalize(d.lastFailure.detail)} (${haceCuanto(d.lastFailure.at, now)}). Tras tres intentos fallidos, la conversación queda con una persona.${espera}`,
     };
   }
   return {
     tone: "ok",
-    headline: `Activo · ${d.host}`,
+    headline: "Activo",
     detail: d.lastDeliveredAt
       ? `Último turno entregado ${haceCuanto(d.lastDeliveredAt, now)}.${espera}`
       : `Aún no se ha despachado ningún turno.${espera}`,
