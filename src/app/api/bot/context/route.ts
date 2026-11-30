@@ -117,7 +117,12 @@ export async function GET(req: Request) {
         )
       )
       .limit(1),
-    citasParaContexto(organizationId, contact.id),
+    citasParaContexto(
+      organizationId,
+      contact.id,
+      new Date(),
+      conversation.isTest ? conversation.id : null
+    ),
     anuncioDelContacto(organizationId, contact.id),
   ]);
   const nextStages = leadRows[0]

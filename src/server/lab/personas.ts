@@ -4,17 +4,22 @@
  * El agente que responde es el REAL (mismo pipeline de US3).
  */
 
+import { PERSONAS_BARBERIA } from "./personas-barberia";
+
 export type Persona = {
   key: string;
   label: string;
   description: string;
+  /** Qué debe lograr el agente con esta persona; lo lee el juez. */
+  esperado?: string;
   /** Teléfono sintético estable (jamás un número real). */
   phone: string;
   contactName: string;
   script: string[];
 };
 
-export const PERSONAS: Persona[] = [
+/** Las de cualquier negocio: las usa el rol Calificador. */
+export const PERSONAS_GENERALES: Persona[] = [
   {
     key: "comprador_decidido",
     label: "Comprador decidido",
@@ -119,6 +124,9 @@ export const PERSONAS: Persona[] = [
     script: ["Hola", "ok", "jaja", "👍", "ok gracias", "sale"],
   },
 ];
+
+/** Todas: cada rol elige las suyas, y las corridas viejas conservan su nombre. */
+export const PERSONAS: Persona[] = [...PERSONAS_GENERALES, ...PERSONAS_BARBERIA];
 
 export const PERSONA_LABELS: Record<string, string> = Object.fromEntries(
   PERSONAS.map((p) => [p.key, p.label])

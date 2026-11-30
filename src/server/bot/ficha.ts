@@ -121,8 +121,9 @@ export async function upsertFicha(input: {
 
 /**
  * 026 — Vacía la ficha entera. Solo para cuando se elimina la conversación de
- * la que salió (`server/inbox/eliminar.ts`): la ficha es lo que el agente fue
- * aprendiendo, y viaja al cerebro en cada turno.
+ * la que salió (`server/inbox/eliminar.ts`) y para el cliente simulado que el
+ * Laboratorio reutiliza (`server/lab/runner.ts`): la ficha es lo que el agente
+ * fue aprendiendo, y viaja al cerebro en cada turno.
  *
  * Recibe el ejecutor para correr DENTRO de la transacción del borrado: vaciar
  * la ficha de un hilo que al final no se borró sería perder datos por nada.

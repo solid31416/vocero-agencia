@@ -32,9 +32,15 @@ import { listBarberos, type AgendaDeBarbero } from "@/server/agenda/barberos";
  *   agente le contestó «no quedó guardada, por alguna razón»: veía la cita en
  *   el historial, no en el contexto, e inventó el motivo.
  *
- * Una cita de PRUEBA (`is_test`, del Laboratorio) jamás aparece aquí: es de
- * un cliente simulado, y presentarla como real le haría negar o proteger una
- * cita que no existe. Los bloqueos del operador tampoco: no son de nadie.
+ * Una cita de PRUEBA (`is_test`, del Laboratorio) jamás aparece en una
+ * conversación real: es de un cliente simulado, y presentarla como real le
+ * haría negar o proteger una cita que no existe. Los bloqueos del operador
+ * tampoco: no son de nadie.
+ *
+ * Barbería — en una conversación de PRUEBA salen solo las citas de prueba de
+ * ESA conversación. Sin ellas, el agente acababa de agendar y el contexto le
+ * decía que el cliente no tenía cita: no se podía probar un cambio. Las de
+ * corridas anteriores no salen: el cliente simulado siempre empieza sin citas.
  */
 
 /** Hasta cuándo atrás una cita sin cerrar sigue siendo tema de conversación. */
@@ -144,15 +150,17 @@ function cerrada(fila: FilaCita, timezone: string, now: Date): CitaCerrada {
  * PURA: de las citas del contacto, elige las tres que importan y les da forma.
  *
  * El filtro de prueba y de bloqueos vive AQUÍ, no solo en la consulta: es la
- * garantía, y así la fija una prueba sin base de datos.
+ * garantía, y así la fija una prueba sin base de datos. Nunca se mezclan: con
+ * `dePrueba` salen solo las de prueba; sin él, solo las reales.
  */
 export function citasEnContexto(
   filas: FilaCita[],
   timezone: string,
-  now: Date
+  now: Date,
+  dePrueba = false
 ): CitasEnContexto {
-  const reales = filas.filter((f) => !f.isTest && f.kind === "session");
-  const agendadas = reales.filter((f) => f.status === "agendada");
+  const sesiones = filas.filter((f) => f.isTest === dePrueba && f.kind === "session");
+  const agendadas = sesiones.filter((f) => f.status === "agendada");
   const t = now.getTime();
 
   const next = agendadas
@@ -166,7 +174,7 @@ export function citasEnContexto(
     })
     .sort((a, b) => b.scheduledAt.getTime() - a.scheduledAt.getTime())[0];
 
-  const lastClosed = reales
+  const lastClosed = sesiones
     .filter(
       (f) =>
         f.status !== "agendada" && f.updatedAt.getTime() >= t - DIAS_CERRADA * DIA_MS
@@ -196,11 +204,13 @@ export function citasEnContexto(
 export async function citasParaContexto(
   organizationId: string,
   contactId: string,
-  now = new Date()
+  now = new Date(),
+  /** La conversación del Laboratorio; null ⇒ conversación real. */
+  conversacionDePrueba: string | null = null
 ): Promise<CitasEnContexto | null> {
   if (!agendaEnabled()) return null;
   try {
-    return await leerCitas(organizationId, contactId, now);
+    return await leerCitas(organizationId, contactId, now, conversacionDePrueba);
   } catch (err) {
     console.error(
       `[agenda] no pude leer las citas del contacto ${contactId} para el contexto:`,
@@ -213,7 +223,8 @@ export async function citasParaContexto(
 async function leerCitas(
   organizationId: string,
   contactId: string,
-  now: Date
+  now: Date,
+  conversacionDePrueba: string | null
 ): Promise<CitasEnContexto> {
   const db = getDb();
   const desdeSinCerrar = new Date(now.getTime() - DIAS_SIN_CERRAR * DIA_MS);
@@ -242,7 +253,10 @@ async function leerCitas(
           organizationId,
           eq(schema.booking.contactId, contactId),
           eq(schema.booking.kind, "session"),
-          eq(schema.booking.isTest, false),
+          eq(schema.booking.isTest, conversacionDePrueba !== null),
+          conversacionDePrueba
+            ? eq(schema.booking.conversationId, conversacionDePrueba)
+            : undefined,
           // Lo único que puede salir: lo que viene o empezó hace poco, y lo
           // que se cerró hace poco. Acota la lectura a un puñado de filas.
           or(
@@ -260,7 +274,8 @@ async function leerCitas(
       barberoName: f.barberoId ? (nombres.get(f.barberoId) ?? null) : null,
     })),
     settings.timezone,
-    now
+    now,
+    conversacionDePrueba !== null
   );
   const agendas = barberos
     .filter((b) => b.active)

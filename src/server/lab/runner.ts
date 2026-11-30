@@ -4,12 +4,14 @@ import { newId } from "@/lib/db/ids";
 import { scoped } from "@/lib/db/tenant";
 import { publish } from "@/server/events/bus";
 import { conocimientoDelNegocio } from "@/server/barberia/conocimiento";
+import { vaciarFicha } from "@/server/bot/ficha";
 import { armarConocimiento } from "@/server/bot/profile";
 import { construirEventoOlvido } from "@/server/brains/contract";
 import { avisarOlvido } from "@/server/brains/deliver";
 import { encolarDespacho } from "@/server/dispatch/outbox";
 import { iniciarWorker, programarTanda } from "@/server/dispatch/worker";
 import { computeScore, judgeCase } from "@/server/lab/judge";
+import { leerCitasDelCaso, leerEnVivo } from "@/server/lab/hechos";
 import { PERSONAS, type Persona } from "@/server/lab/personas";
 import { rolDe } from "@/lib/agent-roles";
 import { esperarCalma } from "@/server/lab/cierre-de-turno";
@@ -17,7 +19,7 @@ import { esperarCalma } from "@/server/lab/cierre-de-turno";
 /**
  * Runner del Laboratorio (FR-030/FR-034): corrida en segundo plano DENTRO del
  * proceso (sin cola externa), turnos secuenciales con debounce 0, timeout
- * global de 10 minutos, y lock de concurrencia por índice parcial UNIQUE en
+ * global de 20 minutos, y lock de concurrencia por índice parcial UNIQUE en
  * BD (máx. 1 corrida `running` por organización).
  *
  * Sandbox (FR-031): las conversaciones se crean con is_test=true y el sender
@@ -30,7 +32,11 @@ import { esperarCalma } from "@/server/lab/cierre-de-turno";
  * corrida no arranca (`POST /api/lab/runs` responde 409 `sin_cerebro`).
  */
 
-const RUN_TIMEOUT_MS = 10 * 60 * 1000;
+/**
+ * Barbería — eran 10 minutos para 8 personas. Las de barbería agendan, cambian
+ * y cancelan: más turnos, y más lentos porque el agente consulta la agenda.
+ */
+const RUN_TIMEOUT_MS = 20 * 60 * 1000;
 
 /** 033 — Cuánto se le espera al cerebro en cada línea del guion. */
 export const TURNO_TIMEOUT_MS = 90_000;
@@ -100,7 +106,7 @@ async function executeRun(
 ): Promise<void> {
   const timeout = new Promise<never>((_, reject) =>
     setTimeout(
-      () => reject(new Error("timeout de 10 minutos superado")),
+      () => reject(new Error(`timeout de ${RUN_TIMEOUT_MS / 60_000} minutos superado`)),
       RUN_TIMEOUT_MS
     )
   );
@@ -162,6 +168,8 @@ async function runAllCases(
       .set({ status: "running" })
       .where(eq(schema.agentTestCase.id, testCase.id));
 
+    const inicio = new Date();
+    const enVivo = await leerEnVivo(organizationId, inicio);
     const { transcript, conversationId, falla } = await runConversation(
       organizationId,
       persona
@@ -183,6 +191,8 @@ async function runAllCases(
     const outcome = await judgeCase({
       organizationId,
       personaKey: persona.key,
+      esperado: persona.esperado,
+      enVivo,
       transcript,
       kbText,
       behaviorText,
@@ -241,6 +251,7 @@ async function runConversation(
   falla: string | null;
 }> {
   const db = getDb();
+  const inicio = new Date();
 
   // Contacto sintético ARCHIVADO (no aparece en la lista ni genera leads).
   const contactId = await upsertTestContact(organizationId, persona);
@@ -313,6 +324,10 @@ async function runConversation(
       ]
     : [];
 
+  // Barbería — lo mismo con las citas: que el agente diga «quedó agendada» no
+  // prueba que exista.
+  const citas = await leerCitasDelCaso(organizationId, convId, inicio);
+
   return {
     conversationId: convId,
     falla,
@@ -324,6 +339,7 @@ async function runConversation(
         text: m.text!,
       })),
       ...traspaso,
+      ...(citas ? [{ role: "sistema" as const, text: citas }] : []),
     ],
   };
 }
@@ -411,7 +427,7 @@ export async function turnoPorDespacho(
 
 /**
  * 071 — Lo que el cerebro hizo en este turno, resumido: cambia con cada
- * mensaje, el traspaso, un cambio de etapa o una cita nueva.
+ * mensaje, el traspaso, un cambio de etapa o una cita nueva o movida.
  */
 async function huellaDelTurno(
   organizationId: string,
@@ -454,7 +470,8 @@ async function huellaDelTurno(
       and(
         eq(schema.booking.organizationId, organizationId),
         eq(schema.booking.contactId, contactId),
-        gt(schema.booking.createdAt, desde)
+        // `updatedAt`: al crearse vale lo mismo, y cambia al moverla.
+        gt(schema.booking.updatedAt, desde)
       )
     );
   return [
@@ -538,7 +555,11 @@ async function upsertTestContact(
       )
     )
     .limit(1);
-  return rows[0]!.id;
+  // Barbería — la ficha de la corrida anterior («su barbero favorito es…»)
+  // cambiaría las respuestas de esta: el cliente simulado empieza en limpio.
+  const id = rows[0]!.id;
+  await vaciarFicha(db, organizationId, id);
+  return id;
 }
 
 async function failRun(
@@ -551,7 +572,18 @@ async function failRun(
     .update(schema.agentTestRun)
     .set({ status: "failed", error, finishedAt: new Date() })
     .where(eq(schema.agentTestRun.id, runId));
-  publishProgress(organizationId, runId, "failed", 0, PERSONAS.length);
+  // Las personas de ESTA corrida: cada rol tiene las suyas.
+  const [casos] = await db
+    .select({ n: count() })
+    .from(schema.agentTestCase)
+    .where(
+      scoped(
+        schema.agentTestCase.organizationId,
+        organizationId,
+        eq(schema.agentTestCase.runId, runId)
+      )
+    );
+  publishProgress(organizationId, runId, "failed", 0, casos?.n ?? 0);
 }
 
 function publishProgress(

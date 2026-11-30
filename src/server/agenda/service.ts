@@ -391,7 +391,10 @@ export async function rescheduleForConversation(input: {
   const now = input.now ?? new Date();
 
   const convRows = await db
-    .select({ contactId: schema.conversation.contactId })
+    .select({
+      contactId: schema.conversation.contactId,
+      isTest: schema.conversation.isTest,
+    })
     .from(schema.conversation)
     .where(
       scoped(
@@ -426,6 +429,12 @@ export async function rescheduleForConversation(input: {
           eq(schema.booking.contactId, conv.contactId),
           eq(schema.booking.kind, "session"),
           eq(schema.booking.status, "agendada"),
+          // Igual que en el contexto: lo real y lo de prueba no se mezclan, y
+          // una prueba no mueve la cita que dejó otra corrida.
+          eq(schema.booking.isTest, conv.isTest),
+          conv.isTest
+            ? eq(schema.booking.conversationId, input.conversationId)
+            : undefined,
           gte(schema.booking.scheduledAt, now)
         )
       )

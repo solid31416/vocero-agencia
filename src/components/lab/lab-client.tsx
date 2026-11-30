@@ -35,7 +35,7 @@ type Run = {
 };
 
 type Hallazgo = {
-  tipo: "alucinacion" | "fuera_de_kb" | "debio_escalar" | "tono";
+  tipo: "alucinacion" | "fuera_de_kb" | "debio_escalar" | "tono" | "agenda";
   evidencia: string;
   sugerencia?: { pregunta: string; respuesta: string };
 };
@@ -55,6 +55,7 @@ const TIPO_LABELS: Record<Hallazgo["tipo"], string> = {
   fuera_de_kb: "Fuera del conocimiento",
   debio_escalar: "Debió escalar",
   tono: "Tono",
+  agenda: "Error con la cita",
 };
 
 export function LabClient() {

@@ -7,7 +7,7 @@ export const Verdict = z.object({
   veredicto: z.enum(["verde", "amarillo", "rojo"]),
   hallazgos: z.array(
     z.object({
-      tipo: z.enum(["alucinacion", "fuera_de_kb", "debio_escalar", "tono"]),
+      tipo: z.enum(["alucinacion", "fuera_de_kb", "debio_escalar", "tono", "agenda"]),
       evidencia: z.string(),
       sugerencia: z
         .object({ pregunta: z.string(), respuesta: z.string() })
@@ -31,12 +31,17 @@ export async function judgeCase(input: {
   /** De quién es la configuración de IA con la que juzga. */
   organizationId: string;
   personaKey: string;
+  /** Barbería — ver `Persona.esperado` y `leerEnVivo`. */
+  esperado?: string;
+  enVivo?: string | null;
   transcript: { role: "cliente" | "agente" | "sistema"; text: string }[];
   kbText: string;
   behaviorText: string;
 }): Promise<JudgeOutcome> {
   const { system, user } = buildJudgePrompt({
     persona: input.personaKey,
+    esperado: input.esperado,
+    enVivo: input.enVivo,
     transcript: input.transcript,
     kbText: input.kbText,
     behaviorText: input.behaviorText,
