@@ -1,5 +1,6 @@
 import { requireSession, UnauthorizedError } from "@/lib/auth/session";
 import { subscribe } from "@/server/events/bus";
+import { registrarConexion } from "@/server/events/conexiones";
 
 /**
  * Canal SSE de la bandeja (contrato sse.md).
@@ -21,7 +22,7 @@ export async function GET(req: Request) {
     }
     throw err;
   }
-  const { organizationId } = session;
+  const { organizationId, userId } = session;
 
   let cleanup: (() => void) | null = null;
 
@@ -46,10 +47,13 @@ export async function GET(req: Request) {
       });
 
       const heartbeat = setInterval(() => send(`: ping\n\n`), HEARTBEAT_MS);
+      // Barbería: se corta si le borran la cuenta o le cambian el acceso.
+      const quitarRegistro = registrarConexion(userId, () => cleanup?.());
 
       cleanup = () => {
         clearInterval(heartbeat);
         unsubscribe();
+        quitarRegistro();
         try {
           controller.close();
         } catch {

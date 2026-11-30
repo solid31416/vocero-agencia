@@ -6,6 +6,7 @@ import { esPowerUser, rolesQuePuedeCrear } from "@/lib/auth/roles";
 import { getDb, schema } from "@/lib/db";
 import { newId } from "@/lib/db/ids";
 import { scoped } from "@/lib/db/tenant";
+import { puedeAdministrar } from "@/server/barberia/cuentas";
 
 export const dynamic = "force-dynamic";
 
@@ -14,6 +15,7 @@ export const GET = withAdmin(async (session) => {
   const members = await db
     .select({
       id: schema.member.id,
+      userId: schema.member.userId,
       role: schema.member.role,
       createdAt: schema.member.createdAt,
       name: schema.user.name,
@@ -35,6 +37,9 @@ export const GET = withAdmin(async (session) => {
       name: m.name,
       email: m.email,
       createdAt: m.createdAt.toISOString(),
+      // Si quien mira puede restablecerla o borrarla (el servidor lo revisa
+      // otra vez al hacerlo).
+      administrable: puedeAdministrar(session, m),
     })),
   });
 });

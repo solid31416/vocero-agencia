@@ -3,12 +3,14 @@
 import { useCallback, useEffect, useState } from "react";
 import { UserPlus } from "lucide-react";
 import { ContactAvatar } from "@/components/avatar";
+import { CuentaAcciones } from "@/components/settings/cuenta-acciones";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { esPowerUser, etiquetaRol } from "@/lib/auth/roles";
+import { contrasenaTemporal } from "@/lib/contrasena-temporal";
 
 type Member = {
   id: string;
@@ -16,12 +18,16 @@ type Member = {
   name: string;
   email: string;
   createdAt: string;
+  /** Si quien mira puede cambiarla, restablecerla o borrarla. */
+  administrable?: boolean;
 };
 
 export function TeamClient() {
   const [members, setMembers] = useState<Member[]>([]);
   // Qué tipos de cuenta puede crear quien mira: lo decide el servidor.
   const [puedeCrear, setPuedeCrear] = useState<string[]>([]);
+  /** La cuenta que se está administrando (una a la vez). */
+  const [abierta, setAbierta] = useState<string | null>(null);
   const [role, setRole] = useState("member");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -41,16 +47,6 @@ export function TeamClient() {
   useEffect(() => {
     void refetch();
   }, [refetch]);
-
-  function generatePassword() {
-    const alphabet =
-      "abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-    const bytes = new Uint32Array(14);
-    crypto.getRandomValues(bytes);
-    setTempPassword(
-      Array.from(bytes, (b) => alphabet[b % alphabet.length]).join("")
-    );
-  }
 
   async function create() {
     setSaving(true);
@@ -114,7 +110,7 @@ export function TeamClient() {
                 id="team-role"
                 value={role}
                 onChange={(e) => setRole(e.target.value)}
-                className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm md:w-64"
+                className="block h-9 w-full rounded-md border border-input bg-background px-2 text-sm md:w-64"
               >
                 <option value="member">{etiquetaRol("member")}</option>
                 <option value="admin">{etiquetaRol("admin")}</option>
@@ -135,7 +131,7 @@ export function TeamClient() {
                 onChange={(e) => setTempPassword(e.target.value)}
                 placeholder="mínimo 8 caracteres"
               />
-              <Button variant="outline" onClick={generatePassword}>
+              <Button variant="outline" onClick={() => setTempPassword(contrasenaTemporal())}>
                 Generar
               </Button>
             </div>
@@ -169,18 +165,35 @@ export function TeamClient() {
           Miembros
         </p>
         {members.map((m) => (
-          <div
-            key={m.id}
-            className="flex items-center gap-3 rounded-lg border bg-card px-4 py-3"
-          >
-            <ContactAvatar name={m.name} seed={m.id} size="sm" />
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-medium">{m.name}</p>
-              <p className="text-xs text-muted-foreground">{m.email}</p>
+          <div key={m.id} className="rounded-lg border bg-card">
+            <div className="flex flex-wrap items-center gap-3 px-4 py-3">
+              <ContactAvatar name={m.name} seed={m.id} size="sm" />
+              <div className="min-w-40 flex-1">
+                <p className="truncate text-sm font-medium">{m.name}</p>
+                <p className="truncate text-xs text-muted-foreground">{m.email}</p>
+              </div>
+              <Badge variant={esPowerUser(m.role) ? "default" : "secondary"}>
+                {etiquetaRol(m.role)}
+              </Badge>
+              {m.administrable && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  aria-expanded={abierta === m.id}
+                  aria-label={`Administrar la cuenta de ${m.name}`}
+                  onClick={() => setAbierta(abierta === m.id ? null : m.id)}
+                >
+                  {abierta === m.id ? "Cerrar" : "Administrar"}
+                </Button>
+              )}
             </div>
-            <Badge variant={esPowerUser(m.role) ? "default" : "secondary"}>
-              {etiquetaRol(m.role)}
-            </Badge>
+            {m.administrable && abierta === m.id && (
+              <CuentaAcciones
+                cuenta={m}
+                puedeCambiarTipo={puedeCrear.includes("admin")}
+                onCambio={() => void refetch()}
+              />
+            )}
           </div>
         ))}
       </div>
