@@ -1,7 +1,7 @@
 import { and, count, eq } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
 import { scoped } from "@/lib/db/tenant";
-import { DEFAULT_BRANDING } from "@/lib/branding";
+import { esNombreDeFabrica } from "@/lib/branding";
 import type { WeeklyHours } from "@/server/agenda/settings";
 import { getBranding } from "@/server/branding";
 import { getSettings } from "@/server/agenda/settings";
@@ -48,7 +48,7 @@ export async function estadoArranque(organizationId: string): Promise<EstadoArra
       .where(and(eq(schema.calendarSettings.organizationId, organizationId))),
   ]);
 
-  const negocioListo = branding.name.trim() !== "" && branding.name !== DEFAULT_BRANDING.name;
+  const negocioListo = !esNombreDeFabrica(branding.name);
   const e: Omit<EstadoArranque, "completo"> = {
     negocio: {
       nombre: negocioListo ? branding.name : "",

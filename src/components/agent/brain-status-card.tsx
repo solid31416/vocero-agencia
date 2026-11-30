@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, ArrowUpRight, Cable, Info, Power, Send, type LucideIcon } from "lucide-react";
+import { AlertTriangle, Cable, Info, Power, Send, type LucideIcon } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   despachoFallando,
@@ -12,7 +12,6 @@ import {
   type BrainRelayDto,
   type BrainStatusDto,
 } from "@/lib/brain-status";
-import { GUIA_DEL_PAR_URL } from "@/lib/guia-del-par";
 import { cn } from "@/lib/utils";
 
 /**
@@ -48,27 +47,16 @@ export function BrainStatusCard({
       <CardHeader className="pb-4">
         <CardTitle>Quién responde a tus clientes</CardTitle>
         <CardDescription>
-          Vocero no trae agente: contesta el que conectas al lado (Nea, o el
-          tuyo), y solo con el interruptor de arriba encendido. Sin agente,
-          contestas tú desde la bandeja.
+          Tu agente contesta solo con el interruptor de arriba encendido. Sin
+          agente conectado, contestas tú desde la bandeja.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
         {status.warning === "sin_cerebro" && (
           <Callout tone="info" icon={Info} title="Sin agente conectado">
-            Vocero funciona como bandeja manual: tus clientes reciben lo que
-            contestes tú. Para que un agente conteste, levántalo al lado del CRM
-            y pon <Env>BRAIN_DISPATCH_URL</Env> y <Env>BOT_API_KEY</Env> en el
-            entorno.{" "}
-            <a
-              href={GUIA_DEL_PAR_URL}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-0.5 whitespace-nowrap font-medium text-brand-text underline underline-offset-2 hover:text-brand"
-            >
-              Cómo conectarlo
-              <ArrowUpRight aria-hidden className="h-3.5 w-3.5" strokeWidth={1.8} />
-            </a>
+            El CRM funciona como bandeja manual: tus clientes reciben lo que
+            contestes tú. Para que un agente conteste, pídele a quien te instaló
+            el CRM que lo conecte.
           </Callout>
         )}
         {status.warning === "apagado" && (
@@ -324,10 +312,4 @@ function Callout({
       </div>
     </div>
   );
-}
-
-/** El nombre de una variable, entero: partido a media palabra en el móvil no
- *  se puede copiar ni reconocer. */
-function Env({ children }: { children: React.ReactNode }) {
-  return <code className="whitespace-nowrap font-mono text-[0.92em]">{children}</code>;
 }

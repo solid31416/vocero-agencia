@@ -97,7 +97,7 @@ export function guideFrom(status: OnboardingStatus): Guide {
       key: "brain",
       title: "Conecta tu agente",
       description:
-        "Vocero no trae agente: contesta el que conectas al lado (Nea, o el tuyo). Sin agente, Vocero funciona como bandeja manual y contestas tú.",
+        "El agente que contesta se conecta al lado del CRM (Nea, o el tuyo). Sin él, el CRM funciona como bandeja manual y contestas tú.",
       done: ready(brain),
       href: GUIA_DEL_PAR,
       cta: "Cómo conectarlo",

@@ -9,6 +9,7 @@ import { AsistenteBarberia } from "@/components/onboarding/asistente-barberia";
 import { getEnv } from "@/lib/env";
 import { agendaEnabled } from "@/server/agenda/flag";
 import { estadoArranque } from "@/server/barberia/arranque";
+import { estadoConexiones } from "@/server/barberia/conexiones";
 import { cajaEnabled } from "@/server/caja/flag";
 import { reservasEnabled } from "@/server/reservas/flag";
 
@@ -22,6 +23,27 @@ export default async function OnboardingPage() {
   const session = await getSessionOrNull();
   if (!session) redirect("/login");
   if (!canConfigure(session.role)) redirect("/inbox");
+  // Barbería: un solo asistente, de la marca al agente. La guía genérica de
+  // abajo queda para las instancias sin agenda.
+  if (agendaEnabled()) {
+    const [estado, conexiones] = await Promise.all([
+      estadoArranque(session.organizationId),
+      estadoConexiones(session.organizationId),
+    ]);
+    const reservasUrl = reservasEnabled()
+      ? `${getEnv().APP_BASE_URL.replace(/\/$/, "")}/reservar`
+      : null;
+    return (
+      <div className="h-full overflow-y-auto">
+        <AsistenteBarberia
+          estado={estado}
+          conexiones={conexiones}
+          reservasUrl={reservasUrl}
+          caja={cajaEnabled()}
+        />
+      </div>
+    );
+  }
   const [guide, [profile]] = await Promise.all([
     guideStatus(session.organizationId),
     getDb()
@@ -30,24 +52,6 @@ export default async function OnboardingPage() {
       .where(scoped(schema.agentProfile.organizationId, session.organizationId))
       .limit(1),
   ]);
-  // Barbería: primero el asistente de arranque (nombre, barberos, servicios,
-  // horario); la guía del agente (IA, WhatsApp, cerebro) va debajo, después.
-  if (agendaEnabled()) {
-    const estado = await estadoArranque(session.organizationId);
-    const reservasUrl = reservasEnabled()
-      ? `${getEnv().APP_BASE_URL.replace(/\/$/, "")}/reservar`
-      : null;
-    return (
-      <div className="h-full overflow-y-auto">
-        <AsistenteBarberia estado={estado} reservasUrl={reservasUrl} caja={cajaEnabled()} />
-        {estado.completo && (
-          <div className="border-t">
-            <OnboardingClient guide={guide} agentName={profile?.name?.trim() || null} />
-          </div>
-        )}
-      </div>
-    );
-  }
   return (
     <OnboardingClient guide={guide} agentName={profile?.name?.trim() || null} />
   );

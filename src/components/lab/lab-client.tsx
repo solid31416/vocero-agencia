@@ -4,7 +4,6 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import {
   AlertTriangle,
-  ArrowUpRight,
   Cable,
   CheckCircle2,
   ChevronDown,
@@ -24,7 +23,6 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { GUIA_DEL_PAR_URL } from "@/lib/guia-del-par";
 
 type Run = {
   id: string;
@@ -185,17 +183,8 @@ export function LabClient() {
             <p className="mt-0.5 leading-relaxed text-text-2">
               El Laboratorio prueba al agente que contesta a tus clientes:
               clientes simulados conversan con él y un juez califica cada
-              conversación. Vocero no trae agente propio, y esta instancia aún
-              no tiene uno conectado.{" "}
-              <a
-                href={GUIA_DEL_PAR_URL}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-0.5 whitespace-nowrap font-medium text-brand-text underline underline-offset-2 hover:text-brand"
-              >
-                Cómo conectarlo
-                <ArrowUpRight aria-hidden className="h-3.5 w-3.5" strokeWidth={1.8} />
-              </a>
+              conversación. Todavía no hay un agente conectado: pídele a quien
+              te instaló el CRM que lo conecte.
             </p>
           </div>
         </div>

@@ -55,9 +55,11 @@ const FOCO_SEPARADO =
 function InboxEmptyState({
   onSeeded,
   channels,
+  ejemplo,
 }: {
   onSeeded: () => void;
   channels: readonly Channel[];
+  ejemplo: boolean;
 }) {
   const [seeding, setSeeding] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -79,7 +81,7 @@ function InboxEmptyState({
       title="Sin conversaciones todavía"
       description={emptyInboxDescription(channels.map((ch) => CHANNEL_LABEL[ch]))}
       action={
-        !failed && (
+        ejemplo && !failed && (
           <Button
             size="sm"
             variant="outline"
@@ -98,6 +100,7 @@ function InboxEmptyState({
 export function ConversationList({
   conversations: conversationsProp,
   channels,
+  ejemplo,
   selectedId,
   onSelect,
   onSeeded,
@@ -107,6 +110,8 @@ export function ConversationList({
   conversations: ConversationDto[] | null;
   /** Canales encendidos en esta instancia (ADR-001). */
   channels: readonly Channel[];
+  /** Ofrecer los datos de ejemplo (una ferretería) con la bandeja vacía. */
+  ejemplo: boolean;
   selectedId: string | null;
   onSelect: (id: string) => void;
   onSeeded: () => void;
@@ -486,7 +491,7 @@ export function ConversationList({
         {loading ? (
           <p className="p-6 text-center text-xs text-text-3">Cargando…</p>
         ) : conversations.length === 0 ? (
-          <InboxEmptyState onSeeded={onSeeded} channels={channels} />
+          <InboxEmptyState onSeeded={onSeeded} channels={channels} ejemplo={ejemplo} />
         ) : visible.length === 0 ? (
           <p className="p-6 text-center text-xs text-text-3">
             {/* 028: un canal en el que nadie ha escrito no es una búsqueda fallida. */}

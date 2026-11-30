@@ -127,7 +127,7 @@ export function BrandingClient({
               maxLength={30}
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="Vocero"
+              placeholder="El nombre de tu negocio"
               className="max-w-xs"
             />
           </div>
@@ -214,7 +214,7 @@ export function BrandingClient({
             >
               <div className="px-2 pt-0.5">
                 <BrandLogo
-                  branding={{ name: name.trim() || DEFAULT_BRANDING.name, accent, favicon }}
+                  branding={{ name: name.trim() || "Tu negocio", accent, favicon }}
                 />
                 <span className="kicker mt-2 block">{kicker}</span>
               </div>

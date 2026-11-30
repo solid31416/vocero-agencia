@@ -1445,8 +1445,13 @@
                   "role": {
                     "type": "string",
                     "enum": [
-                      "calificador"
+                      "calificador",
+                      "barberia"
                     ]
+                  },
+                  "soloSiVacio": {
+                    "type": "boolean",
+                    "description": "Con `true`, solo carga el rol si el agente no tiene instrucciones ni reglas de escalado; si las tiene, responde 409 `ya_configurado` y no cambia nada."
                   }
                 }
               }
@@ -1458,6 +1463,9 @@
             "description": "`{ ok: true, role }`"
           },
           "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
             "$ref": "#/components/responses/Error"
           },
           "422": {

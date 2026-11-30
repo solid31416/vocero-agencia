@@ -1,6 +1,8 @@
 import { count, eq, sql } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
 import { newId } from "@/lib/db/ids";
+import { camposDelRol } from "@/lib/agent-roles";
+import { agendaEnabled } from "@/server/agenda/flag";
 import { HORAS_REACTIVACION_NUEVAS } from "@/server/inbox/reactivacion";
 
 /** Etapas sembradas del pipeline (US2). */
@@ -58,6 +60,9 @@ export async function onUserCreated(userId: string, userName: string) {
       // 076: un negocio NUEVO nace con la IA que vuelve sola a las 24 h sin
       // respuesta del equipo; el de una instalación que actualiza, en «nunca».
       reactivateAfterHours: HORAS_REACTIVACION_NUEVAS,
+      // Barbería: nace sabiendo ser la recepción, pero APAGADO (`enabled` es
+      // false de fábrica): el dueño lo enciende cuando tenga IA y WhatsApp.
+      ...(agendaEnabled() ? camposDelRol("barberia") : {}),
     });
   });
 }

@@ -55,9 +55,12 @@ const isWideEnoughForPanel = () =>
 
 export function InboxClient({
   channels,
+  ejemplo = true,
   canDelete = false,
 }: {
   channels: readonly Channel[];
+  /** Ofrecer los datos de ejemplo con la bandeja vacía (en una barbería, no). */
+  ejemplo?: boolean;
   /** 026 — Eliminar es irreversible: solo quien administra ve la opción. */
   canDelete?: boolean;
 }) {
@@ -519,6 +522,7 @@ export function InboxClient({
         <ConversationList
           conversations={conversations}
           channels={channels}
+          ejemplo={ejemplo}
           selectedId={selectedId}
           onSelect={elegirConversacion}
           onTogglePin={(c) => void fijar.toggle(c)}

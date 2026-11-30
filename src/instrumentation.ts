@@ -26,8 +26,5 @@ export async function register(): Promise<void> {
     // Barbería: «Vuelve por tu corte» (VUELVE_POR_TU_CORTE).
     const { iniciarVuelve } = await import("./server/vuelve/worker");
     iniciarVuelve();
-    // Barbería: instancia de demostración (DEMO) — se llena y se reinicia sola.
-    const { iniciarDemo } = await import("./server/demo/control");
-    iniciarDemo();
   }
 }

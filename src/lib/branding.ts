@@ -54,13 +54,25 @@ export const DEFAULT_BRANDING: Branding = {
 };
 
 /**
+ * Barbería — el nombre mientras el dueño no pone el suyo. Su cliente no debe
+ * ver «Vocero» al registrarse; el asistente de arranque lo toma como «falta».
+ */
+export const NOMBRE_PROVISIONAL_BARBERIA = "Mi barbería";
+
+/** ¿Sigue con el nombre de fábrica (el de Vocero o el provisional)? */
+export function esNombreDeFabrica(name: string): boolean {
+  const n = name.trim();
+  return n === "" || n === DEFAULT_BRANDING.name || n === NOMBRE_PROVISIONAL_BARBERIA;
+}
+
+/**
  * Presets. El primero es la marca Vocero (valores exactos de la landing); los
  * demás son los tonos sobrios del handoff Atlas, que siguen disponibles para
  * quien quiera un CRM más discreto.
  */
 export const ACCENT_PRESETS: Record<string, { label: string; set: AccentSet }> = {
   "#0d5bff": {
-    label: "Azul Vocero",
+    label: "Azul eléctrico",
     set: { accent: "#0d5bff", hover: "#0a4de6", soft: "#d3e2ff", tint: "#ebf1ff", text: "#0038d8", fg: "#ffffff" },
   },
   "#3f5972": {

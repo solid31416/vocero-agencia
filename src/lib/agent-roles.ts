@@ -163,6 +163,20 @@ export const ROLES: Record<ClaveRol, Rol> = {
   },
 };
 
+/**
+ * Lo que un rol escribe en el perfil. Lo usan «Cargar el rol» y el alta de una
+ * barbería nueva, para que las dos dejen exactamente lo mismo.
+ */
+export function camposDelRol(clave: ClaveRol) {
+  const rol = ROLES[clave];
+  return {
+    role: rol.clave,
+    instructions: rol.instrucciones,
+    escalationRules: rol.reglasDeEscalado,
+    tools: [...rol.herramientas] as string[],
+  };
+}
+
 export function esClaveRol(valor: unknown): valor is ClaveRol {
   return typeof valor === "string" && valor in ROLES;
 }

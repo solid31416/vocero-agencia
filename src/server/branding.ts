@@ -2,11 +2,18 @@ import { eq } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
 import {
   DEFAULT_BRANDING,
+  NOMBRE_PROVISIONAL_BARBERIA,
   normalizeBranding,
   type Branding,
 } from "@/lib/branding";
+import { agendaEnabled } from "@/server/agenda/flag";
 
 /** Marca guardada en organization.metadata (JSON de Better Auth). */
+
+/** La marca antes de que el dueño ponga la suya (con agenda: barbería). */
+function marcaDeFabrica(): Branding {
+  return agendaEnabled() ? { ...DEFAULT_BRANDING, name: NOMBRE_PROVISIONAL_BARBERIA } : DEFAULT_BRANDING;
+}
 
 function parseMetadata(metadata: string | null): Record<string, unknown> {
   if (!metadata) return {};
@@ -42,13 +49,13 @@ export async function getBrandingContext(
         .select({ id: schema.organization.id, metadata: schema.organization.metadata })
         .from(schema.organization)
         .limit(1);
-  if (!rows[0]) return { organizationId: null, branding: DEFAULT_BRANDING };
+  const fabrica = marcaDeFabrica();
+  if (!rows[0]) return { organizationId: null, branding: fabrica };
   const meta = parseMetadata(rows[0].metadata);
+  const guardada = (meta.branding as Partial<Branding> | undefined) ?? {};
   return {
     organizationId: rows[0].id,
-    branding: normalizeBranding(
-      (meta.branding as Partial<Branding> | undefined) ?? null
-    ),
+    branding: normalizeBranding({ ...guardada, name: guardada.name?.trim() || fabrica.name }),
   };
 }
 

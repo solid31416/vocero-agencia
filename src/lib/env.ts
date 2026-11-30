@@ -60,8 +60,6 @@ export const envSchema = z.object({
   RESERVAS_EN_LINEA: z.string().optional(),
   // Clientes frecuentes: visitas, gasto y a quién ya le toca volver (necesita AGENDA).
   CLIENTES_FRECUENTES: z.string().optional(),
-  // Instancia de demostración: Ajustes → Demo carga y reinicia datos de ejemplo.
-  DEMO: z.string().optional(),
   // 069: API publica v1 (/api/v1/*), su MCP y el OAuth para conectarlo desde
   // claude.ai o ChatGPT. Apagada por defecto: sin ella toda esa superficie y
   // Ajustes -> API responden 404. Ej.: API_V1=on

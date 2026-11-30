@@ -3,32 +3,39 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Check, ImageUp, Plus, Scissors, Store, Users, Clock, PartyPopper, X } from "lucide-react";
+import { Check, ImageUp, Plus, MessageCircle, Scissors, Store, Users, Clock, PartyPopper, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NumeroInput } from "@/components/ui/numero-input";
+import { PasoConexiones } from "@/components/onboarding/paso-conexiones";
 import { pesos } from "@/lib/caja";
 import type { EstadoArranque } from "@/server/barberia/arranque";
+import type { EstadoConexiones } from "@/server/barberia/conexiones";
 import type { WeekdayKey } from "@/lib/time/slots";
 import type { WeeklyHours } from "@/server/agenda/settings";
 
 /**
- * Barbería — el asistente de arranque: en 5 pasos, sin salir de la pantalla,
- * la barbería queda lista para agendar y cobrar. Cada paso guarda con las
- * mismas rutas que Ajustes (marca, barberos, servicios, horario), así que lo
- * que se hace aquí se ve y se cambia después allá.
+ * Barbería — el asistente de arranque. Los cuatro primeros pasos dejan la
+ * barbería lista para agendar y cobrar, sin salir de la pantalla; guardan con
+ * las mismas rutas que Ajustes (marca, barberos, servicios, horario), así que
+ * lo que se hace aquí se ve y se cambia después allá. «WhatsApp y agente»
+ * dice qué falta para que el agente agende solo y no detiene el arranque.
  */
 
-type PasoKey = "negocio" | "barberos" | "servicios" | "horario" | "listo";
+/** Lo indispensable: sin esto la barbería no puede agendar. */
+type PasoBase = "negocio" | "barberos" | "servicios" | "horario";
+type PasoKey = PasoBase | "conexiones" | "listo";
 const PASOS: { key: PasoKey; titulo: string; icono: typeof Store }[] = [
   { key: "negocio", titulo: "Tu barbería", icono: Store },
   { key: "barberos", titulo: "Barberos", icono: Users },
   { key: "servicios", titulo: "Servicios", icono: Scissors },
   { key: "horario", titulo: "Horario", icono: Clock },
+  { key: "conexiones", titulo: "WhatsApp y agente", icono: MessageCircle },
   { key: "listo", titulo: "¡Listo!", icono: PartyPopper },
 ];
+const esBase = (k: PasoKey): k is PasoBase => k !== "conexiones" && k !== "listo";
 
 /** Lo que cobra una barbería típica en México: se ajusta antes de agregar. */
 const SUGERIDOS = [
@@ -62,20 +69,25 @@ async function enviar(url: string, method: string, body: unknown): Promise<strin
 
 export function AsistenteBarberia({
   estado,
+  conexiones,
   reservasUrl,
   caja,
 }: {
   estado: EstadoArranque;
+  conexiones: EstadoConexiones;
   reservasUrl: string | null;
   caja: boolean;
 }) {
   const router = useRouter();
-  const primero = PASOS.find((p) => p.key !== "listo" && !estado[p.key as Exclude<PasoKey, "listo">].listo)?.key ?? "listo";
+  // Primero lo indispensable; después, lo que falte para el agente.
+  const primero: PasoKey =
+    PASOS.find((p) => esBase(p.key) && !estado[p.key].listo)?.key ?? (conexiones.completo ? "listo" : "conexiones");
   const [paso, setPaso] = useState<PasoKey>(primero);
   const [error, setError] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
 
-  const hecho = (k: PasoKey) => (k === "listo" ? estado.completo : estado[k].listo);
+  const hecho = (k: PasoKey) =>
+    esBase(k) ? estado[k].listo : k === "conexiones" ? conexiones.completo : estado.completo && conexiones.completo;
   const indice = PASOS.findIndex((p) => p.key === paso);
   const siguiente = () => setPaso(PASOS[Math.min(indice + 1, PASOS.length - 1)]!.key);
 
@@ -93,8 +105,11 @@ export function AsistenteBarberia({
     <div className="mx-auto max-w-3xl space-y-6 p-4 sm:p-8" data-asistente>
       <header>
         <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Asistente de arranque</p>
-        <h1 className="mt-2 text-2xl font-bold tracking-tight sm:text-3xl">Deja lista tu barbería en 5 pasos</h1>
-        <p className="mt-2 text-muted-foreground">Toma unos 3 minutos. Todo se puede cambiar después en Ajustes.</p>
+        <h1 className="mt-2 text-2xl font-bold tracking-tight sm:text-3xl">Deja lista tu barbería en {PASOS.length} pasos</h1>
+        <p className="mt-2 text-muted-foreground">
+          Los primeros 4 toman unos 3 minutos. WhatsApp y el agente pueden esperar. Todo se puede cambiar después en
+          Ajustes.
+        </p>
       </header>
 
       <ol className="flex flex-wrap gap-2" aria-label="Pasos">
@@ -126,11 +141,24 @@ export function AsistenteBarberia({
       </ol>
 
       <section className="rounded-xl border bg-card p-4 sm:p-6">
-        {paso === "negocio" && <PasoNegocio estado={estado} ocupado={ocupado} correr={correr} />}
+        {paso === "negocio" && (
+          <PasoNegocio estado={estado} ocupado={ocupado} correr={correr} conReservas={reservasUrl !== null} />
+        )}
         {paso === "barberos" && <PasoBarberos estado={estado} ocupado={ocupado} correr={correr} siguiente={siguiente} />}
         {paso === "servicios" && <PasoServicios estado={estado} ocupado={ocupado} correr={correr} siguiente={siguiente} />}
         {paso === "horario" && <PasoHorario estado={estado} ocupado={ocupado} correr={correr} />}
-        {paso === "listo" && <PasoListo estado={estado} reservasUrl={reservasUrl} caja={caja} irA={setPaso} />}
+        {paso === "conexiones" && (
+          <PasoConexiones
+            conexiones={conexiones}
+            ocupado={ocupado}
+            correr={correr}
+            enviar={enviar}
+            siguiente={siguiente}
+          />
+        )}
+        {paso === "listo" && (
+          <PasoListo estado={estado} conexiones={conexiones} reservasUrl={reservasUrl} caja={caja} irA={setPaso} />
+        )}
         {error && (
           <p role="alert" className="mt-3 text-sm text-danger-text">
             {error}
@@ -147,7 +175,7 @@ type PasoProps = {
   correr: (fn: () => Promise<string | null>, avanzar?: boolean) => Promise<void>;
 };
 
-function PasoNegocio({ estado, ocupado, correr }: PasoProps) {
+function PasoNegocio({ estado, ocupado, correr, conReservas }: PasoProps & { conReservas: boolean }) {
   const [nombre, setNombre] = useState(estado.negocio.nombre);
   const [logo, setLogo] = useState<File | null>(null);
 
@@ -181,7 +209,11 @@ function PasoNegocio({ estado, ocupado, correr }: PasoProps) {
     >
       <div>
         <h2 className="text-lg font-semibold">¿Cómo se llama tu barbería?</h2>
-        <p className="text-sm text-muted-foreground">Sale en el menú, en la pestaña del navegador y en tu página de reservas.</p>
+        <p className="text-sm text-muted-foreground">
+          {conReservas
+            ? "Sale en el menú, en la pestaña del navegador y en tu página de reservas."
+            : "Sale en el menú y en la pestaña del navegador."}
+        </p>
       </div>
       <div className="space-y-1.5">
         <Label htmlFor="arranque-nombre">Nombre</Label>
@@ -495,16 +527,19 @@ function PasoHorario({ estado, ocupado, correr }: PasoProps) {
 
 function PasoListo({
   estado,
+  conexiones,
   reservasUrl,
   caja,
   irA,
 }: {
   estado: EstadoArranque;
+  conexiones: EstadoConexiones;
   reservasUrl: string | null;
   caja: boolean;
   irA: (p: PasoKey) => void;
 }) {
-  const faltan = PASOS.filter((p) => p.key !== "listo" && !estado[p.key as Exclude<PasoKey, "listo">].listo);
+  const faltan = PASOS.filter((p) => esBase(p.key) && !estado[p.key].listo);
+  const sinConectar = conexiones.pasos.filter((p) => !p.listo);
   if (faltan.length) {
     return (
       <div className="space-y-3">
@@ -555,6 +590,21 @@ function PasoListo({
           </li>
         )}
       </ul>
+      {!conexiones.completo && (
+        <div className="rounded-lg border bg-subtle p-3 text-sm" data-arranque-pendiente>
+          <p>
+            <span className="font-medium">Para que tu agente agende solo por WhatsApp falta:</span>{" "}
+            {sinConectar.length ? sinConectar.map((p) => p.titulo).join(", ") : "encenderlo"}.
+          </p>
+          <button
+            type="button"
+            onClick={() => irA("conexiones")}
+            className="mt-1 text-brand-text underline underline-offset-2"
+          >
+            Ver cómo se hace
+          </button>
+        </div>
+      )}
     </div>
   );
 }
