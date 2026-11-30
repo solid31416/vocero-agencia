@@ -32,11 +32,23 @@ describe("banner del agente sin IA", () => {
     const html = renderToStaticMarkup(
       React.createElement(AvisoIaBanner, {
         aviso: { mensaje: "Tu agente está pausado.", accion: "Revisar mi conexión" },
+        powerUser: true,
       })
     );
     expect(html).toContain("Tu agente está pausado.");
     expect(html).toContain("Revisar mi conexión");
     expect(html).toContain('href="/settings/ai"');
-    expect(renderToStaticMarkup(React.createElement(AvisoIaBanner, { aviso: null }))).toBe("");
+    expect(renderToStaticMarkup(React.createElement(AvisoIaBanner, { aviso: null, powerUser: true }))).toBe("");
+  });
+
+  it("a quien no es power user le dice qué hacer, sin detalle ni enlace técnico", () => {
+    const html = renderToStaticMarkup(
+      React.createElement(AvisoIaBanner, {
+        aviso: { mensaje: "El proveedor rechazó tu llave.", accion: "Revisar mi conexión" },
+        powerUser: false,
+      })
+    );
+    expect(html).toContain("avísale a quien te da soporte");
+    expect(html).not.toMatch(/proveedor|llave|settings\/ai/);
   });
 });

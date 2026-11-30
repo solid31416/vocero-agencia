@@ -1,15 +1,15 @@
 import { and, eq } from "drizzle-orm";
-import { canConfigure } from "@/lib/auth/roles";
+import { esPowerUser } from "@/lib/auth/roles";
 import { getDb, schema } from "@/lib/db";
 
 /**
  * 069 — Qué puede hacer HOY la persona detrás de una llave o de una app
  * conectada por OAuth.
  *
- * En la raíz el acceso es la membresía: `owner` y `admin` configuran
- * (`canConfigure`), cualquier miembro lee y opera la Bandeja. Si a la persona
- * la sacan del equipo, su llave y sus apps dejan de servir sin que nadie tenga
- * que acordarse de revocarlas; si la bajan a miembro, dejan de configurar.
+ * Barbería: conectar sistemas de fuera es técnico, así que solo le sirve al
+ * power user (`owner`). Por aquí también se lee la configuración del agente y
+ * de la IA, que el administrador y su equipo no ven. Si a la persona la sacan
+ * o le cambian el rol, su llave y sus apps dejan de servir solas.
  */
 export const CAPACIDADES = ["read", "operate", "configure"] as const;
 export type Capacidad = (typeof CAPACIDADES)[number];
@@ -25,6 +25,5 @@ export async function rolVigente(userId: string, organizationId: string): Promis
 }
 
 export function rolPuede(role: string, capacidad: string): boolean {
-  if (capacidad === "configure") return canConfigure(role);
-  return capacidad === "read" || capacidad === "operate";
+  return esPowerUser(role) && (CAPACIDADES as readonly string[]).includes(capacidad);
 }

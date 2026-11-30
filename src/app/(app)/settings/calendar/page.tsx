@@ -1,3 +1,4 @@
+import { soloAdministracion } from "@/lib/auth/paginas";
 import { notFound } from "next/navigation";
 import { AgendaClient } from "@/components/settings/agenda-client";
 import { RecordatoriosCard } from "@/components/settings/recordatorios-card";
@@ -11,7 +12,8 @@ import { getEnv } from "@/lib/env";
 
 export const dynamic = "force-dynamic";
 
-export default function AgendaSettingsPage() {
+export default async function AgendaSettingsPage() {
+  await soloAdministracion();
   // Sin la bandera esta pantalla no existe en esta instancia.
   if (!agendaEnabled()) notFound();
   return (

@@ -28,6 +28,7 @@ import type {
 import { cn, formatPhone } from "@/lib/utils";
 import { AnuncioOrigen } from "@/components/anuncio-origen";
 import { ContactAvatar } from "@/components/avatar";
+import { SoloPowerUser } from "@/components/power-user";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
@@ -337,12 +338,14 @@ export function ContactPanel({
                 <p className="text-[11px] leading-relaxed text-warning-text">
                   Tu agente no está en línea: nadie contesta en automático hasta
                   que vuelva.
-                  <Link
-                    href="/agent"
-                    className="ml-1 whitespace-nowrap font-medium text-brand-text underline underline-offset-2 hover:text-brand"
-                  >
-                    Ver en Agente →
-                  </Link>
+                  <SoloPowerUser>
+                    <Link
+                      href="/agent"
+                      className="ml-1 whitespace-nowrap font-medium text-brand-text underline underline-offset-2 hover:text-brand"
+                    >
+                      Ver en Agente →
+                    </Link>
+                  </SoloPowerUser>
                 </p>
               </div>
             ) : brain && brain.dispatch.active ? (
@@ -353,12 +356,14 @@ export function ContactPanel({
                 />
                 <p className="text-[11px] leading-relaxed text-warning-text">
                   Tu agente está conectado pero apagado: contestas tú.
-                  <Link
-                    href="/agent"
-                    className="ml-1 whitespace-nowrap font-medium text-brand-text underline underline-offset-2 hover:text-brand"
-                  >
-                    Encenderlo →
-                  </Link>
+                  <SoloPowerUser>
+                    <Link
+                      href="/agent"
+                      className="ml-1 whitespace-nowrap font-medium text-brand-text underline underline-offset-2 hover:text-brand"
+                    >
+                      Encenderlo →
+                    </Link>
+                  </SoloPowerUser>
                 </p>
               </div>
             ) : brain ? (
@@ -366,12 +371,14 @@ export function ContactPanel({
                 <Inbox className="mt-px h-3.5 w-3.5 shrink-0" strokeWidth={1.7} />
                 <span>
                   Bandeja manual: sin agente conectado, contestas tú.{" "}
-                  <Link
-                    href="/agent"
-                    className="whitespace-nowrap font-medium text-brand-text underline underline-offset-2 hover:text-brand"
-                  >
-                    Ver en Agente →
-                  </Link>
+                  <SoloPowerUser>
+                    <Link
+                      href="/agent"
+                      className="whitespace-nowrap font-medium text-brand-text underline underline-offset-2 hover:text-brand"
+                    >
+                      Ver en Agente →
+                    </Link>
+                  </SoloPowerUser>
                 </span>
               </p>
             ) : null}

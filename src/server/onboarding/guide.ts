@@ -1,5 +1,5 @@
 import type { SessionContext } from "@/lib/auth/session";
-import { canConfigure } from "@/lib/auth/roles";
+import { canConfigure, esPowerUser } from "@/lib/auth/roles";
 import { agendaEnabled } from "@/server/agenda/flag";
 import {
   onboardingStatus,
@@ -153,6 +153,8 @@ export async function guideFirst(
     const { estadoArranque } = await import("@/server/barberia/arranque");
     return !(await estadoArranque(session.organizationId)).completo;
   }
+  // Sin barbería la guía es toda técnica (IA, agente y WhatsApp).
+  if (!esPowerUser(session.role)) return false;
   const guide = await guideStatus(session.organizationId);
   // 036 — Una bandeja manual (sin cerebro) no se queda atrapada en la guía.
   return !guide.complete || (guide.brainConnected && !guide.enabled);

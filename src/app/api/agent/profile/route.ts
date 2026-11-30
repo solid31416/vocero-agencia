@@ -1,7 +1,7 @@
-import { withAuth } from "@/lib/api";
+import { withPowerUser } from "@/lib/api";
 import * as http from "@/server/http/agent-profile";
 
 export const dynamic = "force-dynamic";
 
-export const GET = withAuth(http.GET);
-export const PUT = withAuth(http.PUT);
+export const GET = withPowerUser(http.GET);
+export const PUT = withPowerUser(http.PUT);

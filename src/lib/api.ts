@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { canConfigure, esPowerUser } from "@/lib/auth/roles";
 import { requireSession, UnauthorizedError, type SessionContext } from "@/lib/auth/session";
 
 /** Respuesta de error estándar de la API interna (contrato api.md). */
@@ -34,6 +35,32 @@ export function withAuth<Args extends unknown[]>(
       return apiError(500, "internal", "Error interno");
     }
   };
+}
+
+/**
+ * Barbería — igual que `withAuth`, pero solo para el power user (403 a los
+ * demás, también al leer). Va en toda ruta técnica: ocultar la pantalla no
+ * impide llamar a la ruta.
+ */
+export function withPowerUser<Args extends unknown[]>(
+  handler: (session: SessionContext, ...args: Args) => Promise<Response>
+): (...args: Args) => Promise<Response> {
+  return withAuth(async (session, ...args: Args) =>
+    esPowerUser(session.role)
+      ? handler(session, ...args)
+      : apiError(403, "forbidden", "Esto lo configura quien te da soporte")
+  );
+}
+
+/** Barbería — lo del negocio: el administrador y el power user, no el equipo. */
+export function withAdmin<Args extends unknown[]>(
+  handler: (session: SessionContext, ...args: Args) => Promise<Response>
+): (...args: Args) => Promise<Response> {
+  return withAuth(async (session, ...args: Args) =>
+    canConfigure(session.role)
+      ? handler(session, ...args)
+      : apiError(403, "forbidden", "Solo quien administra el negocio puede hacer esto")
+  );
 }
 
 /** Parsea el body JSON con un esquema Zod; inválido → Response 422. */

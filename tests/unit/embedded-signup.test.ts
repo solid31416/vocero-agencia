@@ -287,7 +287,7 @@ describe("la ruta /api/settings/whatsapp/embedded", () => {
     expect((await post(valido)).status).toBe(404);
   });
 
-  it("GET da lo del SDK a quien configura, nunca el secreto; a un miembro, solo que no puede", async () => {
+  it("GET da lo del SDK a quien configura, nunca el secreto; al administrador y al equipo, 403", async () => {
     const res = await GET();
     const data = await res.json();
     expect(data).toEqual({
@@ -298,8 +298,10 @@ describe("la ruta /api/settings/whatsapp/embedded", () => {
       graphVersion: "v25.0",
     });
     expect(JSON.stringify(data)).not.toContain("secreto");
-    mocks.session.mockResolvedValue({ organizationId: "org_1", userId: "usr_2", role: "member" });
-    expect(await (await GET()).json()).toEqual({ ready: true, canManage: false });
+    for (const role of ["admin", "member"]) {
+      mocks.session.mockResolvedValue({ organizationId: "org_1", userId: "usr_2", role });
+      expect((await GET()).status).toBe(403);
+    }
   });
 
   it("un miembro, otro origen o un cuerpo inválido no llegan a Meta (CA-2)", async () => {

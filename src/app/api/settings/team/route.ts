@@ -1,14 +1,15 @@
-import { eq } from "drizzle-orm";
+import { eq, ne } from "drizzle-orm";
 import { z } from "zod";
-import { apiError, parseBody, withAuth } from "@/lib/api";
+import { apiError, parseBody, withAdmin } from "@/lib/api";
 import { getAuth, runInternalSignup } from "@/lib/auth";
+import { esPowerUser, rolesQuePuedeCrear } from "@/lib/auth/roles";
 import { getDb, schema } from "@/lib/db";
 import { newId } from "@/lib/db/ids";
 import { scoped } from "@/lib/db/tenant";
 
 export const dynamic = "force-dynamic";
 
-export const GET = withAuth(async (session) => {
+export const GET = withAdmin(async (session) => {
   const db = getDb();
   const members = await db
     .select({
@@ -20,8 +21,14 @@ export const GET = withAuth(async (session) => {
     })
     .from(schema.member)
     .innerJoin(schema.user, eq(schema.member.userId, schema.user.id))
-    .where(scoped(schema.member.organizationId, session.organizationId));
+    // El administrador ve a su equipo, no la cuenta de quien le da soporte.
+    .where(
+      esPowerUser(session.role)
+        ? scoped(schema.member.organizationId, session.organizationId)
+        : scoped(schema.member.organizationId, session.organizationId, ne(schema.member.role, "owner"))
+    );
   return Response.json({
+    puedeCrear: rolesQuePuedeCrear(session.role),
     members: members.map((m) => ({
       id: m.id,
       role: m.role,
@@ -36,15 +43,20 @@ const createSchema = z.object({
   name: z.string().trim().min(1).max(120),
   email: z.string().trim().email(),
   password: z.string().min(8).max(128),
+  // Nunca `owner`: el power user es solo la primera cuenta.
+  role: z.enum(["admin", "member"]).default("member"),
 });
 
-/** Alta de cuenta de equipo (owner only): email + contraseña temporal (FR-061). */
-export const POST = withAuth(async (session, req: Request) => {
-  if (session.role !== "owner") {
-    return apiError(403, "forbidden", "Solo el propietario puede crear cuentas");
-  }
+/**
+ * Alta de cuenta: email + contraseña temporal (FR-061). El power user crea
+ * administradores y equipo; el administrador, solo equipo.
+ */
+export const POST = withAdmin(async (session, req: Request) => {
   const body = await parseBody(req, createSchema);
   if (!body.ok) return body.response;
+  if (!rolesQuePuedeCrear(session.role).includes(body.data.role)) {
+    return apiError(403, "forbidden", "No puedes crear cuentas de ese tipo");
+  }
 
   const auth = getAuth();
   let newUserId: string;
@@ -75,7 +87,7 @@ export const POST = withAuth(async (session, req: Request) => {
       id: newId("member"),
       organizationId: session.organizationId,
       userId: newUserId,
-      role: "member",
+      role: body.data.role,
     })
     .onConflictDoNothing();
 

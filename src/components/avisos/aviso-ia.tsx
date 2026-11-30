@@ -9,7 +9,7 @@ import type { AvisoIa } from "@/server/ai/aviso";
  * nunca se vuelve a ver, y esto no es una novedad: es que el producto no está
  * haciendo lo que el dueño cree que hace. Se va solo cuando se arregla.
  */
-export function AvisoIaBanner({ aviso }: { aviso: AvisoIa }) {
+export function AvisoIaBanner({ aviso, powerUser }: { aviso: AvisoIa; powerUser: boolean }) {
   if (!aviso) return null;
   return (
     <div
@@ -18,13 +18,21 @@ export function AvisoIaBanner({ aviso }: { aviso: AvisoIa }) {
       className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-warning-soft bg-warning-tint px-4 py-2.5 text-[13px] text-warning-text"
     >
       <Sparkles className="h-4 w-4 shrink-0" strokeWidth={1.7} />
-      <span className="min-w-0 flex-1">{aviso.mensaje}</span>
-      <Link
-        href="/settings/ai"
-        className="shrink-0 font-medium underline underline-offset-2"
-      >
-        {aviso.accion} →
-      </Link>
+      {/* Barbería: el proveedor y la llave son del power user. A los demás se
+          les dice qué pasa y qué hacer, sin el detalle técnico. */}
+      <span className="min-w-0 flex-1">
+        {powerUser
+          ? aviso.mensaje
+          : "Tu agente no puede contestar en este momento. Atiende desde la Bandeja y avísale a quien te da soporte."}
+      </span>
+      {powerUser && (
+        <Link
+          href="/settings/ai"
+          className="shrink-0 font-medium underline underline-offset-2"
+        >
+          {aviso.accion} →
+        </Link>
+      )}
     </div>
   );
 }

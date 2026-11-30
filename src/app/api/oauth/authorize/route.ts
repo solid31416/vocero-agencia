@@ -48,7 +48,7 @@ export async function POST(req: Request) {
   }
 
   // Lo marcado en la pantalla, sin pasar de lo que la app pidió ni de lo que
-  // esta persona puede: configurar solo lo concede un dueño o administrador.
+  // esta persona puede: solo el power user conecta apps.
   const marcados = form.getAll("permiso").filter((x): x is string => typeof x === "string");
   const elegidos: OAuthScope[] = normalizar(
     OAUTH_SCOPES.filter((s) => marcados.includes(s) && peticion.scopes.includes(s))

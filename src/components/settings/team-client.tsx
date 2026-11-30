@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { esPowerUser, etiquetaRol } from "@/lib/auth/roles";
 
 type Member = {
   id: string;
@@ -19,6 +20,9 @@ type Member = {
 
 export function TeamClient() {
   const [members, setMembers] = useState<Member[]>([]);
+  // Qué tipos de cuenta puede crear quien mira: lo decide el servidor.
+  const [puedeCrear, setPuedeCrear] = useState<string[]>([]);
+  const [role, setRole] = useState("member");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [tempPassword, setTempPassword] = useState("");
@@ -29,8 +33,9 @@ export function TeamClient() {
   const refetch = useCallback(async () => {
     const res = await fetch("/api/settings/team").catch(() => null);
     if (!res?.ok) return;
-    const data = (await res.json()) as { members: Member[] };
+    const data = (await res.json()) as { members: Member[]; puedeCrear?: string[] };
     setMembers(data.members);
+    setPuedeCrear(data.puedeCrear ?? []);
   }, []);
 
   useEffect(() => {
@@ -54,7 +59,7 @@ export function TeamClient() {
     const res = await fetch("/api/settings/team", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ name, email, password: tempPassword }),
+      body: JSON.stringify({ name, email, password: tempPassword, role }),
     }).catch(() => null);
     setSaving(false);
     if (!res?.ok) {
@@ -65,6 +70,7 @@ export function TeamClient() {
       return;
     }
     setCreated({ email, password: tempPassword });
+    setRole("member");
     setName("");
     setEmail("");
     setTempPassword("");
@@ -75,10 +81,10 @@ export function TeamClient() {
     <div className="max-w-2xl space-y-6">
       <Card>
         <CardHeader>
-          <CardTitle>Crear cuenta de equipo</CardTitle>
+          <CardTitle>Crear cuenta</CardTitle>
           <CardDescription>
             Sin correos ni invitaciones: comparte tú mismo la contraseña
-            temporal con tu compañero (se muestra UNA sola vez).
+            temporal con esa persona (se muestra UNA sola vez).
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -101,6 +107,25 @@ export function TeamClient() {
               />
             </div>
           </div>
+          {puedeCrear.includes("admin") && (
+            <div className="space-y-1.5">
+              <Label htmlFor="team-role">Tipo de cuenta</Label>
+              <select
+                id="team-role"
+                value={role}
+                onChange={(e) => setRole(e.target.value)}
+                className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm md:w-64"
+              >
+                <option value="member">{etiquetaRol("member")}</option>
+                <option value="admin">{etiquetaRol("admin")}</option>
+              </select>
+              <p className="text-xs text-muted-foreground">
+                {role === "admin"
+                  ? "Para el dueño de la barbería: maneja su negocio, sin ver la IA, el agente ni la conexión de WhatsApp."
+                  : "Para quien atiende: conversaciones, citas y cobros."}
+              </p>
+            </div>
+          )}
           <div className="space-y-1.5">
             <Label htmlFor="team-password">Contraseña temporal</Label>
             <div className="flex gap-2">
@@ -153,8 +178,8 @@ export function TeamClient() {
               <p className="truncate text-sm font-medium">{m.name}</p>
               <p className="text-xs text-muted-foreground">{m.email}</p>
             </div>
-            <Badge variant={m.role === "owner" ? "default" : "secondary"}>
-              {m.role === "owner" ? "Propietario" : "Miembro"}
+            <Badge variant={esPowerUser(m.role) ? "default" : "secondary"}>
+              {etiquetaRol(m.role)}
             </Badge>
           </div>
         ))}

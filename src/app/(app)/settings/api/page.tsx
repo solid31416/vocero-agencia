@@ -1,5 +1,5 @@
 import { notFound, redirect } from "next/navigation";
-import { canConfigure } from "@/lib/auth/roles";
+import { esPowerUser } from "@/lib/auth/roles";
 import { getSessionOrNull } from "@/lib/auth/session";
 import { ApiKeysClient } from "@/components/settings/api-keys-client";
 import { apiV1Enabled } from "@/server/api-v1/flag";
@@ -12,6 +12,6 @@ export default async function ApiSettingsPage() {
   if (!apiV1Enabled()) notFound();
   const session = await getSessionOrNull();
   if (!session) redirect("/login");
-  if (!canConfigure(session.role)) notFound();
+  if (!esPowerUser(session.role)) notFound();
   return <ApiKeysClient origen={origenPublico()} />;
 }

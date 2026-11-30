@@ -178,24 +178,23 @@ describe("withApiKey", () => {
     expect(handler).not.toHaveBeenCalled();
   });
 
-  it("una llave configure de un dueño o administrador configura, con su rol", async () => {
+  it("una llave configure del power user configura, con su rol; la de un administrador no", async () => {
     st.llave = llave(["read", "configure"]);
     const res = await withApiKey("configure", handler)(pedir());
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ role: "owner", caps: ["read", "configure"] });
-    st.role = "admin";
-    expect((await withApiKey("configure", handler)(pedir())).status).toBe(200);
     // …y no opera: configurar no arrastra operar.
     expect((await withApiKey("operate", handler)(pedir())).status).toBe(403);
+    st.role = "admin";
+    expect((await withApiKey("configure", handler)(pedir())).status).toBe(403);
   });
 
-  it("si a quien la creó lo bajan a miembro, su llave deja de configurar", async () => {
+  it("si quien la creó deja de ser power user, su llave deja de servir", async () => {
     st.llave = llave(["read", "operate", "configure"]);
     st.role = "member";
     expect((await withApiKey("configure", handler)(pedir())).status).toBe(403);
-    const res = await withApiKey("operate", handler)(pedir());
-    expect(res.status).toBe(200);
-    expect((await res.json()).role).toBe("member");
+    expect((await withApiKey("operate", handler)(pedir())).status).toBe(403);
+    expect((await withApiKey("read", handler)(pedir())).status).toBe(403);
   });
 
   it("pasado el límite: 429 con Retry-After", async () => {

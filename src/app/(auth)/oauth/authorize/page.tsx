@@ -111,7 +111,7 @@ export default async function AutorizarPage({ searchParams }: Props) {
                   <span>
                     <span className="font-semibold">{PERMISOS_OAUTH[s].titulo}</span>
                     <span className="block text-xs text-text-3">
-                      {puede ? PERMISOS_OAUTH[s].detalle : "Solo un dueño o administrador del negocio puede conceder esto."}
+                      {puede ? PERMISOS_OAUTH[s].detalle : "Solo el power user puede conceder esto."}
                     </span>
                   </span>
                 </label>

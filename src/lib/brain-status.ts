@@ -141,12 +141,31 @@ function healthKnown(h: BrainHealthDto | null): h is BrainHealthDto {
   return h !== null && h.problem !== "config";
 }
 
-/** «Responde tu cerebro externo (Nea)», o sin paréntesis si no se sabe quién es. */
+/** «Responde tu agente (Nea)», o sin paréntesis si no se sabe quién es. */
 export function externalAnswerLabel(status: BrainStatusDto): string {
   const name = externalBrainName(status);
-  return name
-    ? `Responde tu cerebro externo (${name})`
-    : "Responde tu cerebro externo";
+  return name ? `Responde tu agente (${name})` : "Responde tu agente";
+}
+
+/**
+ * Barbería — lo mismo, para quien no es power user: si el agente contesta o
+ * no, sin dónde corre, qué versión es ni el detalle de sus fallas.
+ */
+export function sinDetallesTecnicos(status: BrainStatusDto): BrainStatusDto {
+  const h = status.external.health;
+  return {
+    ...status,
+    external: {
+      ...status.external,
+      health: h && {
+        reachable: h.reachable,
+        host: "",
+        checkedAt: h.checkedAt,
+        ...(h.problem ? { problem: h.problem } : {}),
+      },
+    },
+    dispatch: { ...status.dispatch, host: null, lastFailure: null },
+  };
 }
 
 /** «hace 3 min». Tolera relojes desfasados: el futuro es «hace unos segundos». */

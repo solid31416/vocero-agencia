@@ -9,7 +9,7 @@ import {
   Users,
   type LucideIcon,
 } from "lucide-react";
-import { canConfigure } from "@/lib/auth/roles";
+import { canConfigure, esPowerUser } from "@/lib/auth/roles";
 
 /**
  * #87 — El modelo del menú, separado del componente que lo pinta.
@@ -73,11 +73,13 @@ export function appNavGroups({
   if (canConfigure(role)) {
     agente.push({ href: "/onboarding", label: "Guía de inicio", icon: ListChecks });
   }
-  agente.push({ href: "/agent", label: "Agente", icon: Sparkles });
+  // Barbería — el agente lo configura solo el power user.
+  const powerUser = esPowerUser(role);
+  if (powerUser) agente.push({ href: "/agent", label: "Agente", icon: Sparkles });
 
   return [
     { title: "Trabajo", items: trabajo },
-    { title: "Agente", items: agente },
+    ...(agente.length > 0 ? [{ title: powerUser ? "Agente" : "Inicio", items: agente }] : []),
     // 019 — Se mide al final: primero se atiende y se organiza.
     { items: [{ href: "/results", label: "Resultados", icon: ChartColumn }] },
   ];
@@ -106,7 +108,13 @@ export function settingsSections({
   messenger = false,
   tiktok = false,
   api = false,
+  role,
 }: {
+  /**
+   * Barbería — quién mira. El power user ve todo; el administrador, lo de su
+   * negocio; el equipo, solo lo suyo. Sin rol, lo mínimo.
+   */
+  role?: string | null;
   agenda?: boolean;
   /** 016 — "Anuncios" existe solo con la bandera ATRIBUCION. */
   atribucion?: boolean;
@@ -119,6 +127,8 @@ export function settingsSections({
   /** 069 — "API" solo con `API_V1=on` y para quien configura. */
   api?: boolean;
 }): SettingsSection[] {
+  const powerUser = esPowerUser(role);
+  const administra = canConfigure(role);
   const canales: SettingsLink[] = [];
   // 023 — "Estado" reúne todos los canales; con WhatsApp solo no aporta nada
   // que su pantalla no diga, así que no existe (ADR-001).
@@ -134,7 +144,7 @@ export function settingsSections({
   const agente: SettingsLink[] = [{ href: "/settings/ai", label: "IA" }];
 
   // Barbería — quién atiende, qué se ofrece, cuándo se abre y cómo llegar.
-  const barberia: SettingsLink[] = agenda
+  const barberia: SettingsLink[] = agenda && administra
     ? [
         { href: "/settings/barberos", label: "Barberos" },
         { href: "/settings/servicios", label: "Servicios" },
@@ -144,22 +154,27 @@ export function settingsSections({
     : [];
 
   const negocio: SettingsLink[] = [
-    { href: "/settings/branding", label: "Marca" },
+    ...(administra ? [{ href: "/settings/branding", label: "Marca" }] : []),
     // 062 — Tema, letra, tamaño y densidad (cada quien la suya).
     { href: "/settings/appearance", label: "Apariencia" },
-    { href: "/settings/templates", label: "Plantillas" },
+    ...(powerUser ? [{ href: "/settings/templates", label: "Plantillas" }] : []),
     // 049 — lo que el equipo inserta con «/atajo» en la Bandeja.
     { href: "/settings/quick-replies", label: "Respuestas rápidas" },
-    { href: "/settings/team", label: "Equipo" },
+    ...(administra ? [{ href: "/settings/team", label: "Equipo" }] : []),
   ];
-  if (atribucion) negocio.push({ href: "/settings/ads", label: "Anuncios" });
+  if (atribucion && powerUser) negocio.push({ href: "/settings/ads", label: "Anuncios" });
   // 069 — llaves de la API, el MCP y las apps conectadas (claude.ai, ChatGPT…).
-  if (api) negocio.push({ href: "/settings/api", label: "API y MCP" });
+  if (api && powerUser) negocio.push({ href: "/settings/api", label: "API y MCP" });
 
   return [
     ...(barberia.length > 0 ? [{ title: "Barbería", links: barberia }] : []),
-    { title: "Canales", links: canales },
-    { title: "Agente", links: agente },
+    // Barbería — la conexión de WhatsApp y la IA son solo del power user.
+    ...(powerUser
+      ? [
+          { title: "Canales", links: canales },
+          { title: "Agente", links: agente },
+        ]
+      : []),
     { title: "Negocio", links: negocio },
   ];
 }

@@ -1,10 +1,12 @@
 import { redirect } from "next/navigation";
 import { cookies, headers } from "next/headers";
+import { esPowerUser } from "@/lib/auth/roles";
 import { getSessionOrNull } from "@/lib/auth/session";
 import { leerSesion } from "@/lib/auth/leer-sesion";
 import { aparienciaActual } from "@/server/apariencia";
 import { getBranding } from "@/server/branding";
 import { AppShell } from "@/components/app-shell";
+import { PowerUserProvider } from "@/components/power-user";
 import { SessionKeepalive } from "@/components/session-keepalive";
 import { resolveCommit } from "@/lib/version";
 import { agendaEnabled } from "@/server/agenda/flag";
@@ -53,7 +55,7 @@ export default async function AppLayout({
       kicker={navKicker([...enabledChannels()])}
       aviso={
         <>
-          <AvisoIaBanner aviso={aviso} />
+          <AvisoIaBanner aviso={aviso} powerUser={esPowerUser(session.role)} />
           <AvisoMensajesBanner organizationId={session.organizationId} role={session.role} />
         </>
       }
@@ -61,7 +63,7 @@ export default async function AppLayout({
     >
       {/* 073 — La sesión la renueva el navegador: ver `leerSesion`. */}
       <SessionKeepalive />
-      {children}
+      <PowerUserProvider activo={esPowerUser(session.role)}>{children}</PowerUserProvider>
     </AppShell>
   );
 }

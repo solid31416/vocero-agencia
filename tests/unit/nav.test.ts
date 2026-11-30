@@ -21,10 +21,10 @@ const labels = (groups: { items: { label: string }[] }[]) =>
   groups.map((g) => g.items.map((i) => i.label));
 
 describe("barra lateral agrupada", () => {
-  it("con todo apagado y como miembro: Trabajo, Agente y Resultados", () => {
+  it("con todo apagado y como miembro: Trabajo y Resultados, sin Agente", () => {
     const groups = appNavGroups({ role: "member" });
-    expect(groups.map((g) => g.title)).toEqual(["Trabajo", "Agente", undefined]);
-    expect(labels(groups)).toEqual([["Bandeja", "Clientes"], ["Agente"], ["Resultados"]]);
+    expect(groups.map((g) => g.title)).toEqual(["Trabajo", undefined]);
+    expect(labels(groups)).toEqual([["Bandeja", "Clientes"], ["Resultados"]]);
   });
 
   it("AGENDA pone Citas después de la Bandeja", () => {
@@ -49,14 +49,16 @@ describe("barra lateral agrupada", () => {
     expect(hrefs).not.toContain("/lab");
   });
 
-  it("la guía de inicio abre el grupo Agente solo para quien configura", () => {
+  it("la guía de inicio es de quien configura; el Agente, solo del power user", () => {
     for (const role of ["owner", "admin"]) {
-      const agente = appNavGroups({ role })[1]!;
-      expect(agente.items[0]).toMatchObject({ href: "/onboarding", label: "Guía de inicio" });
+      const grupo = appNavGroups({ role })[1]!;
+      expect(grupo.items[0]).toMatchObject({ href: "/onboarding", label: "Guía de inicio" });
+      expect(grupo.items.some((i) => i.href === "/agent")).toBe(role === "owner");
     }
     for (const role of ["member", null, undefined]) {
-      const agente = appNavGroups({ role })[1]!;
-      expect(agente.items.map((i) => i.href)).not.toContain("/onboarding");
+      const hrefs = appNavGroups({ role }).flatMap((g) => g.items.map((i) => i.href));
+      expect(hrefs).not.toContain("/onboarding");
+      expect(hrefs).not.toContain("/agent");
     }
   });
 
@@ -78,14 +80,16 @@ describe("barra lateral agrupada", () => {
   });
 });
 
+// Lo que ve cada rol está en power-user.test.ts; aquí, las banderas (power user).
 describe("ajustes en secciones", () => {
+  const role = "owner";
   const links = (s: { title: string; links: { label: string }[] }[]) =>
     Object.fromEntries(s.map((x) => [x.title, x.links.map((l) => l.label)]));
 
   const NEGOCIO = ["Marca", "Apariencia", "Plantillas", "Respuestas rápidas", "Equipo"];
 
   it("con todo apagado: Canales, Agente y Negocio con lo mínimo", () => {
-    const sections = settingsSections({});
+    const sections = settingsSections({ role });
     expect(sections.map((s) => s.title)).toEqual(["Canales", "Agente", "Negocio"]);
     expect(links(sections)).toEqual({
       Canales: ["WhatsApp"],
@@ -95,7 +99,7 @@ describe("ajustes en secciones", () => {
   });
 
   it("AGENDA abre Ajustes con la sección Barbería", () => {
-    const sections = settingsSections({ agenda: true });
+    const sections = settingsSections({ role, agenda: true });
     expect(sections.map((s) => s.title)).toEqual(["Barbería", "Canales", "Agente", "Negocio"]);
     expect(links(sections)).toEqual({
       Barbería: ["Barberos", "Servicios", "Horario", "Datos del local"],
@@ -107,20 +111,20 @@ describe("ajustes en secciones", () => {
 
   it("cada bandera añade su enlace en su sección y en ninguna otra", () => {
     // 023: con un canal social, "Estado" abre la sección.
-    expect(links(settingsSections({ messenger: true }))).toEqual({
+    expect(links(settingsSections({ role, messenger: true }))).toEqual({
       Canales: ["Estado", "WhatsApp", "Messenger"],
       Agente: ["IA"],
       Negocio: NEGOCIO,
     });
-    expect(links(settingsSections({ instagram: true })).Canales).toEqual([
+    expect(links(settingsSections({ role, instagram: true })).Canales).toEqual([
       "Estado",
       "WhatsApp",
       "Instagram",
     ]);
     expect(
-      links(settingsSections({ instagram: true, messenger: true, tiktok: true })).Canales
+      links(settingsSections({ role, instagram: true, messenger: true, tiktok: true })).Canales
     ).toEqual(["Estado", "WhatsApp", "Instagram", "Messenger", "TikTok"]);
-    expect(links(settingsSections({ atribucion: true }))).toEqual({
+    expect(links(settingsSections({ role, atribucion: true }))).toEqual({
       Canales: ["WhatsApp"],
       Agente: ["IA"],
       Negocio: [...NEGOCIO, "Anuncios"],
@@ -129,6 +133,7 @@ describe("ajustes en secciones", () => {
 
   it("con todo encendido, cada pantalla de Ajustes tiene exactamente un enlace", () => {
     const all = settingsSections({
+      role,
       agenda: true,
       atribucion: true,
       instagram: true,
@@ -161,7 +166,7 @@ describe("ajustes en secciones", () => {
   });
 
   it("el Laboratorio no está en Ajustes", () => {
-    const hrefs = settingsSections({ agenda: true, atribucion: true, messenger: true })
+    const hrefs = settingsSections({ role, agenda: true, atribucion: true, messenger: true })
       .flatMap((s) => s.links)
       .map((l) => l.href);
     expect(hrefs).not.toContain("/lab");

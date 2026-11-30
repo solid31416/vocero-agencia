@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { OnboardingClient } from "@/components/onboarding/onboarding-client";
 import { getSessionOrNull } from "@/lib/auth/session";
-import { canConfigure } from "@/lib/auth/roles";
+import { canConfigure, esPowerUser } from "@/lib/auth/roles";
 import { getDb, schema } from "@/lib/db";
 import { scoped } from "@/lib/db/tenant";
 import { guideStatus } from "@/server/onboarding/guide";
@@ -30,7 +30,8 @@ export default async function OnboardingPage() {
     const [estado, local, conexiones] = await Promise.all([
       estadoArranque(session.organizationId),
       leerDatosLocal(session.organizationId),
-      estadoConexiones(session.organizationId),
+      // IA, agente y WhatsApp: al administrador ni se le pinta ni se le manda.
+      esPowerUser(session.role) ? estadoConexiones(session.organizationId) : null,
     ]);
     const reservasUrl = reservasEnabled()
       ? `${getEnv().APP_BASE_URL.replace(/\/$/, "")}/reservar`
@@ -47,6 +48,8 @@ export default async function OnboardingPage() {
       </div>
     );
   }
+  // La guía genérica es toda técnica.
+  if (!esPowerUser(session.role)) redirect("/inbox");
   const [guide, [profile]] = await Promise.all([
     guideStatus(session.organizationId),
     getDb()

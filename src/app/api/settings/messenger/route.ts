@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { apiError, parseBody, withAuth } from "@/lib/api";
+import { apiError, parseBody, withPowerUser } from "@/lib/api";
 import { graphRequest, MetaApiError } from "@/lib/meta/client";
 import {
   getMessengerCredentialsByOrg,
@@ -17,7 +17,7 @@ import { resolveZernioAccount } from "@/server/zernio/guardar";
 export const dynamic = "force-dynamic";
 
 /** 017 — Estado de la conexión de Messenger (el token nunca sale entero). */
-export const GET = withAuth(async (session) => {
+export const GET = withPowerUser(async (session) => {
   if (!isChannelEnabled("messenger")) return channelDisabledResponse();
   const creds = await getMessengerCredentialsByOrg(session.organizationId);
   if (!creds) return Response.json({ connection: null });
@@ -46,7 +46,7 @@ const putSchema = z.object({
  * de WhatsApp: un token que no sirve no llega a la base. Solo el propietario
  * de la organización puede hacerlo.
  */
-export const PUT = withAuth(async (session, req: Request) => {
+export const PUT = withPowerUser(async (session, req: Request) => {
   if (!isChannelEnabled("messenger")) return channelDisabledResponse();
   if (session.role !== "owner") {
     return apiError(403, "forbidden", "Solo el propietario puede conectar la página");

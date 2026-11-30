@@ -1,3 +1,4 @@
+import { soloAdministracion } from "@/lib/auth/paginas";
 import { BrandingClient } from "@/components/settings/branding-client";
 import { FaviconCard } from "@/components/settings/favicon-card";
 import { getBranding } from "@/server/branding";
@@ -8,6 +9,7 @@ import { navKicker } from "@/lib/channels";
 export const dynamic = "force-dynamic";
 
 export default async function BrandingSettingsPage() {
+  await soloAdministracion();
   // La marca se lee en el servidor para que la tarjeta del icono ya pinte la
   // vista previa correcta en el primer render, sin un parpadeo del generado al
   // subido mientras un fetch del cliente va y vuelve.

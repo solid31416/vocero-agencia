@@ -65,6 +65,13 @@ function createAuth() {
     plugins: [organization({ creatorRole: "owner" })],
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
+        // Barbería: los roles se asignan SOLO en Ajustes → Equipo. Las rutas
+        // del plugin (invitar, cambiar roles, sacar gente, crear otra
+        // organización) no las usa el CRM y por ellas un administrador podría
+        // darse más permisos o dárselos a alguien más.
+        if (ctx.path.startsWith("/organization/")) {
+          throw new APIError("NOT_FOUND", { message: "No existe" });
+        }
         // Rate limit por IP en login/registro (FR-062): 10 / 10 min → 429.
         if (RATE_LIMITED_PATHS.has(ctx.path)) {
           const ip = clientIp(ctx.headers);

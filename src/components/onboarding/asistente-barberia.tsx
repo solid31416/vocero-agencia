@@ -31,7 +31,7 @@ import type { WeeklyHours } from "@/server/agenda/settings";
 /** Lo indispensable: sin esto la barbería no puede agendar. */
 type PasoBase = "negocio" | "barberos" | "servicios" | "horario";
 type PasoKey = PasoBase | "local" | "conexiones" | "listo";
-const PASOS: { key: PasoKey; titulo: string; icono: typeof Store }[] = [
+const TODOS: { key: PasoKey; titulo: string; icono: typeof Store }[] = [
   { key: "negocio", titulo: "Tu barbería", icono: Store },
   { key: "barberos", titulo: "Barberos", icono: Users },
   { key: "servicios", titulo: "Servicios", icono: Scissors },
@@ -40,6 +40,9 @@ const PASOS: { key: PasoKey; titulo: string; icono: typeof Store }[] = [
   { key: "conexiones", titulo: "WhatsApp y agente", icono: MessageCircle },
   { key: "listo", titulo: "¡Listo!", icono: PartyPopper },
 ];
+/** El paso de conexiones es técnico: sin sus datos (no es power user), no existe. */
+const pasosPara = (conexiones: EstadoConexiones | null) =>
+  conexiones ? TODOS : TODOS.filter((p) => p.key !== "conexiones");
 const esBase = (k: PasoKey): k is PasoBase => k !== "local" && k !== "conexiones" && k !== "listo";
 
 /** Lo que cobra una barbería típica en México: se ajusta antes de agregar. */
@@ -81,16 +84,19 @@ export function AsistenteBarberia({
 }: {
   estado: EstadoArranque;
   local: DatosLocal;
-  conexiones: EstadoConexiones;
+  /** null = quien mira no es power user. */
+  conexiones: EstadoConexiones | null;
   reservasUrl: string | null;
   caja: boolean;
 }) {
   const router = useRouter();
+  const PASOS = pasosPara(conexiones);
+  const conectado = conexiones?.completo ?? true;
   const conLocal = tieneDatosLocal(local);
   // Primero lo indispensable; después, lo que falte para el agente. Los datos
   // del local no: quien los dejó para después no vuelve a caer ahí cada vez.
   const primero: PasoKey =
-    PASOS.find((p) => esBase(p.key) && !estado[p.key].listo)?.key ?? (conexiones.completo ? "listo" : "conexiones");
+    PASOS.find((p) => esBase(p.key) && !estado[p.key].listo)?.key ?? (conectado ? "listo" : "conexiones");
   const [paso, setPaso] = useState<PasoKey>(primero);
   const [error, setError] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
@@ -98,7 +104,7 @@ export function AsistenteBarberia({
   const hecho = (k: PasoKey) => {
     if (esBase(k)) return estado[k].listo;
     if (k === "local") return conLocal;
-    return k === "conexiones" ? conexiones.completo : estado.completo && conexiones.completo;
+    return k === "conexiones" ? conectado : estado.completo && conectado;
   };
   const indice = PASOS.findIndex((p) => p.key === paso);
   const siguiente = () => setPaso(PASOS[Math.min(indice + 1, PASOS.length - 1)]!.key);
@@ -119,8 +125,9 @@ export function AsistenteBarberia({
         <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Asistente de arranque</p>
         <h1 className="mt-2 text-2xl font-bold tracking-tight sm:text-3xl">Deja lista tu barbería en {PASOS.length} pasos</h1>
         <p className="mt-2 text-muted-foreground">
-          Los primeros 4 toman unos 3 minutos. Los datos del local, WhatsApp y el agente pueden esperar. Todo se
-          puede cambiar después en Ajustes.
+          Los primeros 4 toman unos 3 minutos.{" "}
+          {conexiones ? "Los datos del local, WhatsApp y el agente pueden esperar." : "Los datos del local pueden esperar."}{" "}
+          Todo se puede cambiar después en Ajustes.
         </p>
       </header>
 
@@ -162,7 +169,7 @@ export function AsistenteBarberia({
         {paso === "local" && (
           <PasoLocal local={local} hayDatos={conLocal} ocupado={ocupado} correr={correr} siguiente={siguiente} />
         )}
-        {paso === "conexiones" && (
+        {paso === "conexiones" && conexiones && (
           <PasoConexiones
             conexiones={conexiones}
             ocupado={ocupado}
@@ -595,13 +602,13 @@ function PasoListo({
 }: {
   estado: EstadoArranque;
   conLocal: boolean;
-  conexiones: EstadoConexiones;
+  conexiones: EstadoConexiones | null;
   reservasUrl: string | null;
   caja: boolean;
   irA: (p: PasoKey) => void;
 }) {
-  const faltan = PASOS.filter((p) => esBase(p.key) && !estado[p.key].listo);
-  const sinConectar = conexiones.pasos.filter((p) => !p.listo);
+  const faltan = TODOS.filter((p) => esBase(p.key) && !estado[p.key].listo);
+  const sinConectar = conexiones?.pasos.filter((p) => !p.listo) ?? [];
   if (faltan.length) {
     return (
       <div className="space-y-3">
@@ -664,7 +671,7 @@ function PasoListo({
           </button>
         </div>
       )}
-      {!conexiones.completo && (
+      {conexiones && !conexiones.completo && (
         <div className="rounded-lg border bg-subtle p-3 text-sm" data-arranque-pendiente>
           <p>
             <span className="font-medium">Para que tu agente agende solo por WhatsApp falta:</span>{" "}
