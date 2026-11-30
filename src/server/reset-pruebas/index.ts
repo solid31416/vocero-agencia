@@ -32,6 +32,7 @@ export const VIGENCIA_RESET_MS = 10 * 60 * 1000;
 export const TABLAS_DE_MODULOS = [
   "agencia_aprende_sugerencia",
   "agencia_aprende_traspaso",
+  "agencia_biblioteca_envio",
   "agencia_espera_aviso",
   "agencia_resumen_traspaso",
   "agencia_seguimiento_envio",

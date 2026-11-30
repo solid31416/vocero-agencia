@@ -149,6 +149,7 @@ Mientras se publica la imagen 2.0.0 de Nea, el servicio va detrás del perfil
 | `PUT /api/bot/ficha` | Guardar lo que tu bot descubre del lead (claves libres: cada negocio califica distinto) |
 | `POST /api/bot/stage` | Avanzar al lead en el pipeline: solo hacia adelante y a etapas abiertas (las que el contexto trae en `lead.nextStages`). Ganar o perder un trato lo decide una persona. Se apaga desde la pantalla Agente («Mover de etapa») |
 | `POST /api/bot/handoff` | Devolver la conversación a un humano |
+| `POST /api/bot/biblioteca` | Con `BIBLIOTECA=on`: mandar el ejemplo (imagen o video) de un giro; el CRM elige el archivo y, si no hay de ese giro, manda el general |
 | `POST /api/bot/typing` | Marcar leído y mostrar "escribiendo…" |
 | `GET /api/bot/media/{id}` | Descargar un adjunto entrante sin tocar Meta |
 | `POST /api/bot/reset` | Reiniciar una conversación de pruebas. Con `RESET_BORRA_NUMEROS`, el `/reset` de esos números borra además sus datos |

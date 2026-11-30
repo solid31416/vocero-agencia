@@ -97,6 +97,20 @@
         "x-codigos-409": ["ai_paused", "herramienta_apagada", "etapa_no_permitida", "no_org"]
       }
     },
+    "/api/bot/biblioteca": {
+      "post": {
+        "summary": "Mandar el ejemplo de un giro (módulo de la agencia)",
+        "description": "Solo con la bandera `BIBLIOTECA` (sin ella, 404 vacío). El cerebro dice el giro, uno de `biblioteca.giros` del contexto, y el CRM elige el archivo: el de ese giro o, si no hay, el general. Sale como mensaje de la IA y con la ventana abierta; en el Laboratorio se guarda en el hilo y no se envía. No repite un ejemplo salvo con `reenviar` (el cliente lo pidió) ni pasa de 4 por conversación en 24 h.",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "required": ["conversationId", "giro"], "properties": { "conversationId": { "type": "string" }, "giro": { "type": "string", "examples": ["Barberías y estéticas"] }, "formato": { "type": "string", "enum": ["imagen", "video"], "default": "imagen" }, "reenviar": { "type": "boolean", "default": false } } } } } },
+        "responses": {
+          "200": { "description": "Enviado", "content": { "application/json": { "schema": { "type": "object", "required": ["messageId", "titulo", "giro", "general", "status"], "properties": { "messageId": { "type": "string" }, "titulo": { "type": "string" }, "giro": { "type": "string" }, "general": { "type": "boolean", "description": "Salió el ejemplo general." }, "status": { "const": "sent" } } } } } },
+          "404": { "$ref": "#/components/responses/NoEncontrada" },
+          "409": { "description": "`ai_paused`, `herramienta_apagada` (`biblioteca` no está en `tools`), `sin_ejemplo`, `ya_enviado`, `limite`, `archivo_perdido`, `no_org` o el motivo del envío (`window_closed`, `not_connected`…).", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+          "422": { "$ref": "#/components/responses/Invalido" },
+          "502": { "description": "No se pudo subir a WhatsApp.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } }
+        }
+      }
+    },
     "/api/bot/handoff": {
       "post": {
         "summary": "Pasar la conversación a una persona",
@@ -256,7 +270,7 @@
       "Perfil": {
         "type": "object",
         "properties": {
-          "profile": { "type": "object", "properties": { "name": { "type": "string" }, "tone": { "type": ["string", "null"] }, "instructions": { "type": ["string", "null"] }, "escalationRules": { "type": ["string", "null"] }, "greeting": { "type": ["string", "null"] }, "role": { "type": "string", "description": "034 — El rol del agente.", "examples": ["calificador"] }, "tools": { "type": "array", "description": "034 — Las herramientas encendidas. `escalar` siempre. Sin la llave, enciende todas.", "items": { "type": "string", "enum": ["ficha", "etapa", "agendar", "reprogramar", "salida", "escalar"] } } } },
+          "profile": { "type": "object", "properties": { "name": { "type": "string" }, "tone": { "type": ["string", "null"] }, "instructions": { "type": ["string", "null"] }, "escalationRules": { "type": ["string", "null"] }, "greeting": { "type": ["string", "null"] }, "role": { "type": "string", "description": "034 — El rol del agente.", "examples": ["calificador"] }, "tools": { "type": "array", "description": "034 — Las herramientas encendidas. `escalar` siempre. `biblioteca` solo si se encendió a mano. Sin la llave, enciende todas las demás.", "items": { "type": "string", "enum": ["ficha", "etapa", "agendar", "reprogramar", "salida", "escalar", "biblioteca"] } } } },
           "kb": { "type": "string" },
           "resources": { "type": "array", "items": { "type": "object", "properties": { "label": { "type": "string" }, "url": { "type": "string" } } } },
           "llm": {

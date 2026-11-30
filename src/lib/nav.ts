@@ -108,7 +108,10 @@ export function settingsSections({
   api = false,
   seguimiento = false,
   cuenta = false,
+  biblioteca = false,
 }: {
+  /** Módulo de la agencia: «Biblioteca» solo con la bandera BIBLIOTECA. */
+  biblioteca?: boolean;
   /** Módulo de la agencia: «Tu cuenta → Contraseña» (el layout de Ajustes la enciende siempre). */
   cuenta?: boolean;
   /** Módulo de la agencia: «Seguimiento» solo con la bandera SEGUIMIENTO_AUTOMATICO. */
@@ -140,6 +143,7 @@ export function settingsSections({
   const agente: SettingsLink[] = [{ href: "/settings/ai", label: "IA" }];
   if (agenda) agente.push({ href: "/settings/calendar", label: "Agenda" });
   if (seguimiento) agente.push({ href: "/settings/seguimiento", label: "Seguimiento" });
+  if (biblioteca) agente.push({ href: "/settings/biblioteca", label: "Biblioteca" });
 
   const negocio: SettingsLink[] = [
     { href: "/settings/branding", label: "Marca" },

@@ -17,7 +17,8 @@ export type ClaveHerramienta =
   | "agendar"
   | "reprogramar"
   | "salida"
-  | "escalar";
+  | "escalar"
+  | "biblioteca";
 
 export type Herramienta = {
   clave: ClaveHerramienta;
@@ -27,6 +28,12 @@ export type Herramienta = {
   agenda?: true;
   /** Red de seguridad: no se apaga (spec 034, D2). */
   fija?: true;
+  /**
+   * Módulo de la agencia: solo existe con la bandera `BIBLIOTECA`. Le manda
+   * archivos al cliente, así que solo se enciende a mano: ni un perfil sin
+   * lista (`null` = todas) ni «Cargar el rol» la encienden.
+   */
+  biblioteca?: true;
 };
 
 /** El catálogo. Las claves son contrato con el cerebro: no se renombran. */
@@ -69,11 +76,24 @@ export const HERRAMIENTAS: readonly Herramienta[] = [
       "Cuando el cliente lo pide, ante hostilidad o lo que no sabe. Siempre encendida.",
     fija: true,
   },
+  {
+    // Módulo de la agencia (Treviño AI): Ajustes → Biblioteca.
+    clave: "biblioteca",
+    etiqueta: "Mandar ejemplos",
+    descripcion:
+      "Manda la imagen o el video de ejemplo del giro del cliente (Ajustes → Biblioteca).",
+    biblioteca: true,
+  },
 ];
 
 export const CLAVES_HERRAMIENTA: readonly ClaveHerramienta[] = HERRAMIENTAS.map(
   (h) => h.clave
 );
+
+/** Las que enciende un perfil sin lista y «Cargar el rol»: todas menos las de encender a mano. */
+export const HERRAMIENTAS_DE_SIEMPRE: readonly ClaveHerramienta[] = HERRAMIENTAS.filter(
+  (h) => !h.biblioteca
+).map((h) => h.clave);
 
 export function esClaveHerramienta(valor: unknown): valor is ClaveHerramienta {
   return typeof valor === "string" && (CLAVES_HERRAMIENTA as string[]).includes(valor);
@@ -87,7 +107,7 @@ export function esClaveHerramienta(valor: unknown): valor is ClaveHerramienta {
 export function herramientasEfectivas(
   tools: readonly string[] | null | undefined
 ): ClaveHerramienta[] {
-  if (!tools) return [...CLAVES_HERRAMIENTA];
+  if (!tools) return [...HERRAMIENTAS_DE_SIEMPRE];
   const encendidas = new Set(tools.filter(esClaveHerramienta));
   return HERRAMIENTAS.filter((h) => h.fija || encendidas.has(h.clave)).map((h) => h.clave);
 }
@@ -121,7 +141,7 @@ export const ROLES: Record<ClaveRol, Rol> = {
     ].join("\n"),
     reglasDeEscalado:
       "Pasa la conversación a una persona si el cliente lo pide, si se pone hostil, si es una queja o un problema con una compra, o si pregunta algo que el conocimiento no cubre y le importa.",
-    herramientas: CLAVES_HERRAMIENTA,
+    herramientas: HERRAMIENTAS_DE_SIEMPRE,
     personas: [
       "comprador_decidido",
       "pregunton_precios",

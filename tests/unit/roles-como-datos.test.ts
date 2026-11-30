@@ -12,7 +12,7 @@ import { personasDelRol } from "@/server/lab/runner";
 /** 034 — Roles como datos: el catálogo, el Calificador y sus personas. */
 describe("el catálogo de herramientas", () => {
   it("las claves son contrato con el cerebro", () => {
-    expect(CLAVES_HERRAMIENTA).toEqual(["ficha", "etapa", "agendar", "reprogramar", "salida", "escalar"]);
+    expect(CLAVES_HERRAMIENTA).toEqual(["ficha", "etapa", "agendar", "reprogramar", "salida", "escalar", "biblioteca"]);
   });
 
   it("escalar es fija y las de agenda lo dicen", () => {
@@ -20,19 +20,20 @@ describe("el catálogo de herramientas", () => {
     expect(HERRAMIENTAS.filter((h) => h.agenda).map((h) => h.clave)).toEqual(["agendar", "reprogramar"]);
   });
 
-  it("null = todas; una lista vacía deja solo escalar; el orden es el del catálogo", () => {
-    expect(herramientasEfectivas(null)).toEqual([...CLAVES_HERRAMIENTA]);
+  it("null = todas menos biblioteca; una lista vacía deja solo escalar; el orden es el del catálogo", () => {
+    expect(herramientasEfectivas(null)).toEqual(["ficha", "etapa", "agendar", "reprogramar", "salida", "escalar"]);
+    expect(herramientasEfectivas(["biblioteca", "ficha"])).toEqual(["ficha", "escalar", "biblioteca"]);
     expect(herramientasEfectivas([])).toEqual(["escalar"]);
     expect(herramientasEfectivas(["salida", "ficha"])).toEqual(["ficha", "salida", "escalar"]);
   });
 });
 
 describe("el rol Calificador", () => {
-  it("trae instrucciones, reglas de escalado y todas las herramientas", () => {
+  it("trae instrucciones, reglas de escalado y todas las herramientas menos biblioteca", () => {
     const r = ROLES.calificador;
     expect(r.instrucciones.length).toBeGreaterThan(50);
     expect(r.reglasDeEscalado.length).toBeGreaterThan(20);
-    expect([...r.herramientas]).toEqual([...CLAVES_HERRAMIENTA]);
+    expect([...r.herramientas]).toEqual(CLAVES_HERRAMIENTA.filter((c) => c !== "biblioteca"));
   });
 
   it("sus personas existen todas en el Laboratorio", () => {
