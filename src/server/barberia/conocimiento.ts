@@ -2,7 +2,7 @@ import { getDb, schema } from "@/lib/db";
 import { scoped } from "@/lib/db/tenant";
 import { textoDeLocal } from "@/lib/datos-local";
 import type { WeekdayKey } from "@/lib/time/slots";
-import { listBarberos } from "@/server/agenda/barberos";
+import { listBarberos, type Barbero } from "@/server/agenda/barberos";
 import { agendaEnabled } from "@/server/agenda/flag";
 import { listServicios, textoDeServicios } from "@/server/agenda/servicios";
 import { getSettings, type WeeklyHours } from "@/server/agenda/settings";
@@ -38,25 +38,45 @@ export function textoDeHorario(horario: WeeklyHours): string | null {
 }
 
 /**
- * Pura: los barberos y cómo saber si uno tiene lugar; null si no hay de dónde
- * escoger. La consulta de todos trae cada hora UNA vez, con un solo barbero
+ * Pura: los barberos, qué atiende cada uno y cómo saber si uno tiene lugar;
+ * null si no hay de dónde escoger. Lo que atiende también le llega a Nea en el
+ * contexto, pero el juez solo ve esto: sin ello marcaría como inventada una
+ * recomendación real.
+ * La consulta de todos trae cada hora UNA vez, con un solo barbero
  * (`libresPorBarbero`). En el Laboratorio pidieron a uno que no salía ahí, y
  * el agente dijo que no tenía lugar cuando tenía libre casi todo el día.
+ *
+ * OJO: la regla sola no basta. Nea en modo estándar (b2c375b) recibe el
+ * nombre en `propose_slots`, pero su `crm.py` no manda `agendaId`: le
+ * contestamos la consulta de todos aunque el agente haya pedido a uno. Por eso
+ * una barbería usa la Nea de la rama `barberia`, que sí lo manda.
  *
  * Va en el conocimiento y no solo en el rol porque el rol se copia una vez al
  * perfil: las barberías ya instaladas no recibirían el cambio.
  */
-export function textoDeBarberos(nombres: string[]): string | null {
-  if (nombres.length < 2) return null;
+export function textoDeBarberos(
+  barberos: (Pick<Barbero, "name"> & Partial<Pick<Barbero, "description">>)[]
+): string | null {
+  if (barberos.length < 2) return null;
+  const conDatos = barberos.filter((b) => b.description?.trim());
   return [
-    `Barberos: ${nombres.join(", ")}.`,
+    `Barberos: ${barberos.map((b) => b.name).join(", ")}.`,
+    ...(conDatos.length > 0
+      ? [
+          "Qué atiende cada uno (solo de estos hay datos):",
+          ...conDatos.map((b) => `- ${b.name}: ${b.description!.trim()}`),
+          "Si preguntan con quién ir o quién es mejor, pregunta qué corte o estilo buscan si no lo han dicho y recomienda SOLO con estos datos. No digas que uno es el mejor ni inventes especialidades, experiencia o trato; de quien no tenga datos, no supongas nada. Recomendar no es decir que tiene lugar: eso se consulta en la agenda.",
+        ]
+      : [
+          "No hay datos del estilo de cada barbero. Si preguntan con quién ir o quién es mejor, di que no tienes ese dato, sin inventar especialidades, y ofrece consultar horarios.",
+        ]),
     "Si el cliente pide a uno, consulta la disponibilidad CON EL NOMBRE de ese barbero. La consulta de todos muestra un solo barbero por hora: que uno no salga ahí NO significa que esté ocupado. Nunca digas que no tiene lugar ni ofrezcas a otro en su lugar sin haber consultado antes al que pidió.",
   ].join("\n");
 }
 
 async function barberosActivos(organizationId: string): Promise<string | null> {
   const barberos = await listBarberos(organizationId, { soloActivos: true });
-  return textoDeBarberos(barberos.map((b) => b.name));
+  return textoDeBarberos(barberos);
 }
 
 /** Solo el horario que el dueño guardó: el de fábrica no es el de su barbería. */

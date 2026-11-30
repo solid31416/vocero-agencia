@@ -27,11 +27,14 @@ const createSchema = z.object({
   conversationId: z.string().min(1),
   startUtc: z.string().min(1),
   notes: z.string().nullish(),
+  /** Barbería — con quién; sin él, con quien se ofreció ese horario. */
+  agendaId: z.string().trim().min(1).nullish(),
 });
 
 const rescheduleSchema = z.object({
   conversationId: z.string().min(1),
   startUtc: z.string().min(1),
+  agendaId: z.string().trim().min(1).nullish(),
 });
 
 export async function POST(req: Request) {
@@ -50,6 +53,7 @@ export async function POST(req: Request) {
       source: "ai",
       // La regla innegociable: el agente solo reserva lo que ya ofreció.
       requireOffer: true,
+      barberoId: body.data.agendaId ?? null,
     });
     return Response.json(bookingPayload(result), { status: 201 });
   } catch (err) {
@@ -69,6 +73,7 @@ export async function PATCH(req: Request) {
       organizationId: gate.organizationId,
       conversationId: body.data.conversationId,
       startUtc: body.data.startUtc,
+      barberoId: body.data.agendaId ?? null,
     });
     // 200 y no 201: mover una cita no crea un recurso nuevo.
     return Response.json(bookingPayload(result));

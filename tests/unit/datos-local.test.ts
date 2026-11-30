@@ -11,7 +11,7 @@ const leido = vi.hoisted(() => ({
   falla: false,
   servicios: [] as unknown[],
   filas: [] as unknown[],
-  barberos: [] as { name: string }[],
+  barberos: [] as { name: string; description?: string | null }[],
 }));
 
 vi.mock("@/lib/db", async (original) => {
@@ -144,7 +144,25 @@ describe("el conocimiento completo (agente y juez)", () => {
 
   it("con uno o ninguno no hay de dónde escoger: no sale", () => {
     expect(textoDeBarberos([])).toBeNull();
-    expect(textoDeBarberos(["Toño"])).toBeNull();
+    expect(textoDeBarberos([{ name: "Toño", description: "Fades" }])).toBeNull();
+  });
+
+  it("recomienda solo con lo que el dueño escribió de cada barbero", async () => {
+    leido.barberos = [
+      { name: "Toño", description: "  Fade y barba " },
+      { name: "Beto", description: null },
+      { name: "Luis", description: "   " },
+    ];
+    const texto = (await conocimientoDelNegocio("org_1"))!;
+    expect(texto).toContain("- Toño: Fade y barba\n");
+    expect(texto).not.toMatch(/- (Beto|Luis):/);
+    expect(texto).toMatch(/recomienda SOLO con estos datos.*de quien no tenga datos, no supongas nada/);
+  });
+
+  it("sin datos de ninguno, lo dice en vez de inventar", () => {
+    const texto = textoDeBarberos([{ name: "Toño" }, { name: "Beto", description: "" }])!;
+    expect(texto).toMatch(/No hay datos del estilo.*sin inventar especialidades/);
+    expect(texto).not.toContain("Qué atiende cada uno");
   });
 
   it("si fallan los datos del local, el agente conserva sus precios", async () => {

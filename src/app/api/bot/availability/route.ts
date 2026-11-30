@@ -155,6 +155,8 @@ export async function GET(req: Request) {
       time: s.time,
       // Barbería: con quién es (Nea lo pone en la etiqueta). Ausente sin barberos.
       ...(s.agenda ? { agenda: s.agenda } : {}),
+      // Y quién más puede a esa hora: se reserva con `agendaId`.
+      ...(s.otrasAgendas ? { otrasAgendas: s.otrasAgendas } : {}),
     })),
     // Los días que NO están aquí no tienen agenda HASTA `query.coveredUntil`:
     // lo posterior no se revisó, y de cada día se ven hasta `query.perDay`

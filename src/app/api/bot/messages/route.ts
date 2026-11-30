@@ -1,6 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
 import { apiError, parseBody } from "@/lib/api";
+import { completarConfirmacion } from "@/server/barberia/confirmacion";
 import { requireBotKey, resolveInstanceOrg } from "@/server/bot/auth";
 import {
   cuerpoRespuesta,
@@ -49,6 +50,7 @@ export async function POST(req: Request) {
       aiEnabled: schema.conversation.aiEnabled,
       handoffAt: schema.conversation.handoffAt,
       isTest: schema.conversation.isTest,
+      channel: schema.conversation.channel,
     })
     .from(schema.conversation)
     .where(
@@ -94,11 +96,20 @@ export async function POST(req: Request) {
   if (!conv.aiEnabled || conv.handoffAt) {
     return apiError(409, "ai_paused", "La IA está en pausa en esta conversación");
   }
+  // Barbería — si confirma la cita que acaba de apartar, sale con todos sus
+  // datos. También en el Laboratorio: se califica lo que leería el cliente.
+  const text = await completarConfirmacion({
+    organizationId,
+    conversationId: body.data.conversationId,
+    channel: conv.channel,
+    text: body.data.text,
+  });
+
   if (conv.isTest) {
     const guardada = await guardarRespuestaDePrueba({
       organizationId,
       conversationId: body.data.conversationId,
-      text: body.data.text,
+      text,
     });
     return Response.json({ messageId: guardada.messageId, status: "sent" });
   }
@@ -107,7 +118,7 @@ export async function POST(req: Request) {
     const result = await sendText({
       conversationId: body.data.conversationId,
       organizationId,
-      text: body.data.text,
+      text,
       aiGenerated: true,
     });
     return Response.json({ messageId: result.messageId });

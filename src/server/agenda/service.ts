@@ -97,9 +97,10 @@ export async function createSessionBooking(input: {
    */
   requireOffer: boolean;
   /**
-   * Barbería — con quién (camino manual). En el camino conversacional sale
-   * de la oferta: el agente reserva con el barbero que ofreció ese horario.
-   * Ausente/null ⇒ con cualquiera que esté libre.
+   * Barbería — con quién. Ausente/null ⇒ con cualquiera que esté libre o, si
+   * lo reserva el agente, con quien se ofreció ese horario. Si el agente dice
+   * otro, manda el calendario: la HORA tiene que haberse ofrecido y ese
+   * barbero, estar libre (`findSlot`, abajo).
    */
   barberoId?: string | null;
   servicioId?: string | null;
@@ -160,7 +161,7 @@ export async function createSessionBooking(input: {
         offers
       );
     }
-    barberoId = ofrecido.barberoId ?? null;
+    barberoId = barberoId ?? ofrecido.barberoId ?? null;
   }
 
   // REGLA 2 (primera mitad): el hueco debe seguir libre AHORA.
@@ -385,6 +386,8 @@ export async function rescheduleForConversation(input: {
   organizationId: string;
   conversationId: string;
   startUtc: string;
+  /** Barbería — con quién queda; sin él, con quien se ofreció ese horario. */
+  barberoId?: string | null;
   now?: Date;
 }): Promise<BookingResult> {
   const db = getDb();
@@ -447,13 +450,23 @@ export async function rescheduleForConversation(input: {
     throw new BookingError("not_found", "No hay una cita activa que mover");
   }
 
+  // Barbería: con quien pidió el cliente o, si no dijo, con quien se ofreció.
+  const barberoId = input.barberoId ?? ofrecido.barberoId;
   const result = await rescheduleBooking({
     organizationId: input.organizationId,
     bookingId: target.id,
     startUtc: input.startUtc,
-    // Barbería: el horario nuevo es del barbero con quien se ofreció.
-    ...(ofrecido.barberoId ? { barberoId: ofrecido.barberoId } : {}),
+    ...(barberoId ? { barberoId } : {}),
     now: input.now,
+  }).catch(async (err: unknown) => {
+    // Como al crear: si no se puede, van horarios de ese mismo barbero.
+    if (err instanceof BookingError && err.code === "slot_taken") {
+      err.slots = await refreshOffer(input.organizationId, input.conversationId, {
+        now: input.now,
+        barberoId: barberoId ?? target.barberoId,
+      });
+    }
+    throw err;
   });
   await clearOffers(input.organizationId, input.conversationId).catch(() => {});
   return result;

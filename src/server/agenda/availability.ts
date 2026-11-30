@@ -38,6 +38,8 @@ export type AvailableSlot = SlotUtc & {
   label: string;
   /** Barbería — de quién es el horario; ausente sin barberos. */
   agenda?: AgendaRef;
+  /** Barbería — quién MÁS está libre a esa hora; ausente si nadie más. */
+  otrasAgendas?: AgendaRef[];
 };
 
 /** Algo que ocupa agenda; `barberoId` null ⇒ ocupa a TODOS (bloqueo general). */
@@ -54,7 +56,8 @@ export function settingsDeBarbero(
 }
 
 /**
- * PURA: los huecos libres de varios barberos, cada instante una vez.
+ * PURA: los huecos libres de varios barberos, cada instante una vez, con los
+ * demás que también están libres a esa hora en `otrasAgendas`.
  * Sin BD ni reloj: tests/unit/barberia-disponibilidad.test.ts.
  */
 export function libresPorBarbero(
@@ -64,6 +67,7 @@ export function libresPorBarbero(
   opts: { fromISO: string; toISO: string; now: Date }
 ): AvailableSlot[] {
   const elegido = new Map<number, { slot: AvailableSlot; carga: number; orden: number }>();
+  const libresEn = new Map<number, AgendaRef[]>();
   barberos.forEach((b, orden) => {
     const suyos = busy.filter((x) => x.barberoId === null || x.barberoId === b.id);
     const carga = busy.filter((x) => x.barberoId === b.id).length;
@@ -75,6 +79,7 @@ export function libresPorBarbero(
     );
     for (const s of libres) {
       const t = Date.parse(s.startUtc);
+      libresEn.set(t, [...(libresEn.get(t) ?? []), agenda]);
       const previo = elegido.get(t);
       if (
         !previo ||
@@ -89,8 +94,11 @@ export function libresPorBarbero(
       }
     }
   });
-  return [...elegido.values()]
-    .map((e) => e.slot)
+  return [...elegido]
+    .map(([t, { slot }]) => {
+      const otrasAgendas = (libresEn.get(t) ?? []).filter((a) => a.id !== slot.agenda?.id);
+      return otrasAgendas.length > 0 ? { ...slot, otrasAgendas } : slot;
+    })
     .sort((a, b) => Date.parse(a.startUtc) - Date.parse(b.startUtc));
 }
 
