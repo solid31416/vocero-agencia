@@ -3,7 +3,8 @@ import { getDb, schema } from "@/lib/db";
 import { newId } from "@/lib/db/ids";
 import { scoped } from "@/lib/db/tenant";
 import { publish } from "@/server/events/bus";
-import { renderKb } from "@/server/ai/prompts";
+import { conocimientoDelNegocio } from "@/server/barberia/conocimiento";
+import { armarConocimiento } from "@/server/bot/profile";
 import { construirEventoOlvido } from "@/server/brains/contract";
 import { avisarOlvido } from "@/server/brains/deliver";
 import { encolarDespacho } from "@/server/dispatch/outbox";
@@ -124,8 +125,11 @@ async function runAllCases(
   const kbEntries = await db
     .select()
     .from(schema.kbEntry)
-    .where(eq(schema.kbEntry.organizationId, organizationId));
-  const kbText = renderKb(kbEntries);
+    .where(scoped(schema.kbEntry.organizationId, organizationId))
+    .orderBy(asc(schema.kbEntry.createdAt));
+  // El juez califica con lo mismo que leyó el agente: sin los precios y los
+  // datos del local, marcaría como inventada una respuesta correcta.
+  const kbText = armarConocimiento(kbEntries, await conocimientoDelNegocio(organizationId));
 
   const profileRows = await db
     .select()

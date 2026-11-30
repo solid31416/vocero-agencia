@@ -133,12 +133,13 @@ export function settingsSections({
   // #85 — el proveedor de IA se configura aquí; el entorno queda de respaldo.
   const agente: SettingsLink[] = [{ href: "/settings/ai", label: "IA" }];
 
-  // Barbería — quién atiende, qué se ofrece y cuándo se abre.
+  // Barbería — quién atiende, qué se ofrece, cuándo se abre y cómo llegar.
   const barberia: SettingsLink[] = agenda
     ? [
         { href: "/settings/barberos", label: "Barberos" },
         { href: "/settings/servicios", label: "Servicios" },
         { href: "/settings/calendar", label: "Horario" },
+        { href: "/settings/local", label: "Datos del local" },
       ]
     : [];
 

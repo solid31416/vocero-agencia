@@ -4,7 +4,7 @@ import { apiError } from "@/lib/api";
 import { requireBotKey, resolveInstanceOrg } from "@/server/bot/auth";
 import { serializeBotProfile, type BotLlm } from "@/server/bot/profile";
 import { resolveAiProvider } from "@/lib/ai/provider";
-import { listServicios, textoDeServicios } from "@/server/agenda/servicios";
+import { conocimientoDelNegocio } from "@/server/barberia/conocimiento";
 
 export const dynamic = "force-dynamic";
 
@@ -45,10 +45,9 @@ export async function GET(req: Request) {
   const ia = await resolveAiProvider(organizationId);
   const llm: BotLlm = ia.ok && ia.provider.model ? { path: "/api/bot/llm", model: ia.provider.model } : null;
 
-  // Barbería — los precios reales van con el conocimiento.
-  const servicios = textoDeServicios(
-    await listServicios(organizationId, { soloActivos: true })
-  );
+  // Barbería — los datos del local, el horario y los precios reales van con
+  // el conocimiento.
+  const negocio = await conocimientoDelNegocio(organizationId);
 
-  return Response.json(serializeBotProfile(profile, kb, llm, servicios));
+  return Response.json(serializeBotProfile(profile, kb, llm, negocio));
 }

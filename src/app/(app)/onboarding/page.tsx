@@ -10,6 +10,7 @@ import { getEnv } from "@/lib/env";
 import { agendaEnabled } from "@/server/agenda/flag";
 import { estadoArranque } from "@/server/barberia/arranque";
 import { estadoConexiones } from "@/server/barberia/conexiones";
+import { leerDatosLocal } from "@/server/barberia/local";
 import { cajaEnabled } from "@/server/caja/flag";
 import { reservasEnabled } from "@/server/reservas/flag";
 
@@ -26,8 +27,9 @@ export default async function OnboardingPage() {
   // Barbería: un solo asistente, de la marca al agente. La guía genérica de
   // abajo queda para las instancias sin agenda.
   if (agendaEnabled()) {
-    const [estado, conexiones] = await Promise.all([
+    const [estado, local, conexiones] = await Promise.all([
       estadoArranque(session.organizationId),
+      leerDatosLocal(session.organizationId),
       estadoConexiones(session.organizationId),
     ]);
     const reservasUrl = reservasEnabled()
@@ -37,6 +39,7 @@ export default async function OnboardingPage() {
       <div className="h-full overflow-y-auto">
         <AsistenteBarberia
           estado={estado}
+          local={local}
           conexiones={conexiones}
           reservasUrl={reservasUrl}
           caja={cajaEnabled()}

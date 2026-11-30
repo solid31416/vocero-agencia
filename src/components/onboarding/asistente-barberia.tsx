@@ -3,14 +3,16 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Check, ImageUp, Plus, MessageCircle, Scissors, Store, Users, Clock, PartyPopper, X } from "lucide-react";
+import { Check, ImageUp, MapPin, Plus, MessageCircle, Scissors, Store, Users, Clock, PartyPopper, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NumeroInput } from "@/components/ui/numero-input";
+import { CamposLocal, problemaDeLocal } from "@/components/barberia/campos-local";
 import { PasoConexiones } from "@/components/onboarding/paso-conexiones";
 import { pesos } from "@/lib/caja";
+import { tieneDatosLocal, type DatosLocal } from "@/lib/datos-local";
 import type { EstadoArranque } from "@/server/barberia/arranque";
 import type { EstadoConexiones } from "@/server/barberia/conexiones";
 import type { WeekdayKey } from "@/lib/time/slots";
@@ -20,22 +22,25 @@ import type { WeeklyHours } from "@/server/agenda/settings";
  * Barbería — el asistente de arranque. Los cuatro primeros pasos dejan la
  * barbería lista para agendar y cobrar, sin salir de la pantalla; guardan con
  * las mismas rutas que Ajustes (marca, barberos, servicios, horario), así que
- * lo que se hace aquí se ve y se cambia después allá. «WhatsApp y agente»
- * dice qué falta para que el agente agende solo y no detiene el arranque.
+ * lo que se hace aquí se ve y se cambia después allá. «Datos del local»
+ * (opcional) es lo que el agente contesta de la dirección, los pagos y las
+ * reglas; «WhatsApp y agente» dice qué falta para que agende solo. Ninguno de
+ * los dos detiene el arranque.
  */
 
 /** Lo indispensable: sin esto la barbería no puede agendar. */
 type PasoBase = "negocio" | "barberos" | "servicios" | "horario";
-type PasoKey = PasoBase | "conexiones" | "listo";
+type PasoKey = PasoBase | "local" | "conexiones" | "listo";
 const PASOS: { key: PasoKey; titulo: string; icono: typeof Store }[] = [
   { key: "negocio", titulo: "Tu barbería", icono: Store },
   { key: "barberos", titulo: "Barberos", icono: Users },
   { key: "servicios", titulo: "Servicios", icono: Scissors },
   { key: "horario", titulo: "Horario", icono: Clock },
+  { key: "local", titulo: "Datos del local", icono: MapPin },
   { key: "conexiones", titulo: "WhatsApp y agente", icono: MessageCircle },
   { key: "listo", titulo: "¡Listo!", icono: PartyPopper },
 ];
-const esBase = (k: PasoKey): k is PasoBase => k !== "conexiones" && k !== "listo";
+const esBase = (k: PasoKey): k is PasoBase => k !== "local" && k !== "conexiones" && k !== "listo";
 
 /** Lo que cobra una barbería típica en México: se ajusta antes de agregar. */
 const SUGERIDOS = [
@@ -69,25 +74,32 @@ async function enviar(url: string, method: string, body: unknown): Promise<strin
 
 export function AsistenteBarberia({
   estado,
+  local,
   conexiones,
   reservasUrl,
   caja,
 }: {
   estado: EstadoArranque;
+  local: DatosLocal;
   conexiones: EstadoConexiones;
   reservasUrl: string | null;
   caja: boolean;
 }) {
   const router = useRouter();
-  // Primero lo indispensable; después, lo que falte para el agente.
+  const conLocal = tieneDatosLocal(local);
+  // Primero lo indispensable; después, lo que falte para el agente. Los datos
+  // del local no: quien los dejó para después no vuelve a caer ahí cada vez.
   const primero: PasoKey =
     PASOS.find((p) => esBase(p.key) && !estado[p.key].listo)?.key ?? (conexiones.completo ? "listo" : "conexiones");
   const [paso, setPaso] = useState<PasoKey>(primero);
   const [error, setError] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
 
-  const hecho = (k: PasoKey) =>
-    esBase(k) ? estado[k].listo : k === "conexiones" ? conexiones.completo : estado.completo && conexiones.completo;
+  const hecho = (k: PasoKey) => {
+    if (esBase(k)) return estado[k].listo;
+    if (k === "local") return conLocal;
+    return k === "conexiones" ? conexiones.completo : estado.completo && conexiones.completo;
+  };
   const indice = PASOS.findIndex((p) => p.key === paso);
   const siguiente = () => setPaso(PASOS[Math.min(indice + 1, PASOS.length - 1)]!.key);
 
@@ -107,8 +119,8 @@ export function AsistenteBarberia({
         <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Asistente de arranque</p>
         <h1 className="mt-2 text-2xl font-bold tracking-tight sm:text-3xl">Deja lista tu barbería en {PASOS.length} pasos</h1>
         <p className="mt-2 text-muted-foreground">
-          Los primeros 4 toman unos 3 minutos. WhatsApp y el agente pueden esperar. Todo se puede cambiar después en
-          Ajustes.
+          Los primeros 4 toman unos 3 minutos. Los datos del local, WhatsApp y el agente pueden esperar. Todo se
+          puede cambiar después en Ajustes.
         </p>
       </header>
 
@@ -147,6 +159,9 @@ export function AsistenteBarberia({
         {paso === "barberos" && <PasoBarberos estado={estado} ocupado={ocupado} correr={correr} siguiente={siguiente} />}
         {paso === "servicios" && <PasoServicios estado={estado} ocupado={ocupado} correr={correr} siguiente={siguiente} />}
         {paso === "horario" && <PasoHorario estado={estado} ocupado={ocupado} correr={correr} />}
+        {paso === "local" && (
+          <PasoLocal local={local} hayDatos={conLocal} ocupado={ocupado} correr={correr} siguiente={siguiente} />
+        )}
         {paso === "conexiones" && (
           <PasoConexiones
             conexiones={conexiones}
@@ -157,7 +172,14 @@ export function AsistenteBarberia({
           />
         )}
         {paso === "listo" && (
-          <PasoListo estado={estado} conexiones={conexiones} reservasUrl={reservasUrl} caja={caja} irA={setPaso} />
+          <PasoListo
+            estado={estado}
+            conLocal={conLocal}
+            conexiones={conexiones}
+            reservasUrl={reservasUrl}
+            caja={caja}
+            irA={setPaso}
+          />
         )}
         {error && (
           <p role="alert" className="mt-3 text-sm text-danger-text">
@@ -525,14 +547,54 @@ function PasoHorario({ estado, ocupado, correr }: PasoProps) {
   );
 }
 
+function PasoLocal({
+  local,
+  hayDatos,
+  ocupado,
+  correr,
+  siguiente,
+}: Omit<PasoProps, "estado"> & { local: DatosLocal; hayDatos: boolean; siguiente: () => void }) {
+  const [datos, setDatos] = useState(local);
+
+  return (
+    <form
+      className="space-y-4"
+      data-arranque-local
+      onSubmit={(e) => {
+        e.preventDefault();
+        void correr(async () => problemaDeLocal(datos) ?? enviar("/api/settings/local", "PUT", datos));
+      }}
+    >
+      <div>
+        <h2 className="text-lg font-semibold">¿Qué te preguntan siempre?</h2>
+        <p className="text-sm text-muted-foreground">
+          Tu agente contesta con estos datos. Todo es opcional: llena solo lo que quieras que diga. Los precios y el
+          horario ya los toma de los pasos anteriores.
+        </p>
+      </div>
+      <CamposLocal datos={datos} onChange={setDatos} disabled={ocupado} />
+      <div className="flex flex-wrap gap-2">
+        <Button type="submit" disabled={ocupado}>
+          {ocupado ? "Guardando…" : "Guardar y seguir"}
+        </Button>
+        <Button type="button" variant="outline" disabled={ocupado} onClick={siguiente}>
+          {hayDatos ? "Seguir sin cambios" : "Hacerlo después"}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
 function PasoListo({
   estado,
+  conLocal,
   conexiones,
   reservasUrl,
   caja,
   irA,
 }: {
   estado: EstadoArranque;
+  conLocal: boolean;
   conexiones: EstadoConexiones;
   reservasUrl: string | null;
   caja: boolean;
@@ -590,6 +652,18 @@ function PasoListo({
           </li>
         )}
       </ul>
+      {!conLocal && (
+        <div className="rounded-lg border bg-subtle p-3 text-sm" data-arranque-sin-local>
+          <p>Tu agente todavía no sabe tu dirección, cómo se paga ni tus reglas.</p>
+          <button
+            type="button"
+            onClick={() => irA("local")}
+            className="mt-1 text-brand-text underline underline-offset-2"
+          >
+            Agregar los datos del local
+          </button>
+        </div>
+      )}
       {!conexiones.completo && (
         <div className="rounded-lg border bg-subtle p-3 text-sm" data-arranque-pendiente>
           <p>

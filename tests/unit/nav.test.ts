@@ -98,7 +98,7 @@ describe("ajustes en secciones", () => {
     const sections = settingsSections({ agenda: true });
     expect(sections.map((s) => s.title)).toEqual(["Barbería", "Canales", "Agente", "Negocio"]);
     expect(links(sections)).toEqual({
-      Barbería: ["Barberos", "Servicios", "Horario"],
+      Barbería: ["Barberos", "Servicios", "Horario", "Datos del local"],
       Canales: ["WhatsApp"],
       Agente: ["IA"],
       Negocio: NEGOCIO,
@@ -143,6 +143,7 @@ describe("ajustes en secciones", () => {
         "/settings/barberos",
         "/settings/servicios",
         "/settings/calendar",
+        "/settings/local",
         "/settings/channels",
         "/settings/whatsapp",
         "/settings/instagram",

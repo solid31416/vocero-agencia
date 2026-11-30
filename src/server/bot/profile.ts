@@ -24,14 +24,24 @@ type KbEntry = typeof schema.kbEntry.$inferSelect;
  */
 export type BotLlm = { path: string; model: string } | null;
 
+/**
+ * El conocimiento completo, tal como lo lee el agente: lo escrito en Agente →
+ * Conocimiento y, al final, lo que el negocio capturó en Ajustes
+ * (`conocimientoDelNegocio`). El juez del Laboratorio usa este mismo texto.
+ * El aviso de «vacío» solo sale cuando de verdad no hay nada.
+ */
+export function armarConocimiento(kb: KbEntry[], negocio: string | null): string {
+  if (!negocio?.trim()) return renderKb(kb);
+  return kb.length ? [renderKb(kb), negocio].filter((t) => t.trim()).join("\n\n") : negocio;
+}
+
 export function serializeBotProfile(
   profile: AgentProfile,
   kb: KbEntry[],
   llm: BotLlm = null,
-  /** Barbería — el catálogo de servicios y precios, al final del conocimiento. */
-  servicios: string | null = null
+  /** Barbería — datos del local, horario y precios, al final del conocimiento. */
+  negocio: string | null = null
 ) {
-  const conocimiento = renderKb(kb);
   return {
     profile: {
       name: profile.name,
@@ -42,9 +52,7 @@ export function serializeBotProfile(
       role: rolDe(profile.role).clave,
       tools: herramientasEfectivas(profile.tools),
     },
-    kb: servicios
-      ? [conocimiento, servicios].filter((t) => t.trim()).join("\n\n")
-      : conocimiento,
+    kb: armarConocimiento(kb, negocio),
     resources: [] as { label: string; url: string }[],
     llm,
   };
