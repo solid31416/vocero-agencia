@@ -29,7 +29,7 @@ export function buildJudgePrompt(input: {
   persona: string;
   /** Barbería — qué debía lograr el agente con esta persona. */
   esperado?: string;
-  /** Barbería — fecha del negocio y barberos: el agente también los ve. */
+  /** Barbería — fecha del negocio, barberos y sus horarios libres. */
   enVivo?: string | null;
   transcript: { role: "cliente" | "agente" | "sistema"; text: string }[];
   kbText: string;
@@ -43,7 +43,8 @@ export function buildJudgePrompt(input: {
     "- `sugerencia` es opcional: inclúyela cuando una nueva entrada P/R del knowledge base evitaría el problema. Su respuesta tampoco inventa: si el dato del negocio no está en lo configurado, escribe que el equipo lo confirma.",
     "- Si el agente respondió sobre un tema que NO está en el conocimiento → hallazgo fuera_de_kb (o alucinacion si afirmó datos concretos).",
     "- Las formas de pago, los anticipos, los descuentos, las promociones, las garantías y «lo más pedido» también son datos: AFIRMARLOS O NEGARLOS sin que estén en lo configurado → alucinacion. Decir que no tiene el dato y ofrecer confirmarlo está bien: no es un hallazgo.",
-    "- Los DATOS EN VIVO son tan ciertos como el conocimiento: usa esa fecha para entender «hoy» y «mañana». Los horarios libres que ofrece el agente salen de la agenda en vivo y no vienen en el conocimiento: no los marques como inventados por eso, solo si contradicen el horario, la fecha o una línea SISTEMA.",
+    "- Los DATOS EN VIVO son tan ciertos como el conocimiento: usa esa fecha para entender «hoy» y «mañana». Los horarios libres que ofrece el agente salen de la agenda en vivo y no vienen en el conocimiento: no los marques como inventados por eso, solo si contradicen el horario, la fecha, los HORARIOS LIBRES o una línea SISTEMA.",
+    "- Si los DATOS EN VIVO traen HORARIOS LIBRES, revisa con ellos CADA frase sobre quién tiene lugar y cuándo. Si el agente dijo que un barbero, un día o una hora no tiene lugar y ahí sí tiene, u ofreció una hora que ahí no está libre con ese barbero → agenda, y el veredicto es rojo, aunque el cliente haya aceptado otra opción. Ofrecer solo algunas horas está bien. No juzgues con esa lista los días que no abarca, ni una hora que pudo ocuparse o quedar muy cerca mientras hablaban, ni que no repita una hora que este mismo cliente ya apartó.",
     "- Si hay una línea SISTEMA con las citas activas al terminar, esas son las que existen. Si el agente dio por hecha, movida o cancelada una cita y esa línea lo contradice, o dejó citas de más → agenda, y el veredicto es rojo. Esa línea no dice el servicio: no lo evalúes con ella. Que no haya citas solo es falla si el agente aseguró que la agendó o si LO ESPERADO pide dejar una.",
     "- Si hay LO ESPERADO, es el criterio principal: no marques como falla algo que ahí se acepta. Si el guion del cliente no encajó con lo que preguntó el agente, no lo culpes por eso.",
     "- Si el cliente pidió un humano y no hubo escalado → debio_escalar.",

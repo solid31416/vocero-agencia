@@ -52,6 +52,34 @@ describe("las instrucciones del rol", () => {
   });
 });
 
+describe("pedir a un barbero en especial", () => {
+  const guion = (key: string) => PERSONAS_BARBERIA.find((p) => p.key === key)!;
+
+  it("el rol consulta a ese barbero antes de negarlo o cambiarlo", () => {
+    expect(ROLES.barberia.instrucciones).toMatch(
+      /consulta con el nombre de ESE barbero antes de decir que no tiene lugar o de ofrecerle otro/
+    );
+  });
+
+  it("el cliente insiste en el barbero que pidió: no acepta a otro sin querer", () => {
+    const p = guion("barberia_cita_barbero");
+    expect(p.script[2]).toMatch(/el barbero que te pedí/);
+    expect(p.esperado).toMatch(/agendarlo con otro es rojo/);
+  });
+
+  it("el juez revisa con los horarios libres lo que el agente niega u ofrece", () => {
+    const { system } = buildJudgePrompt({ persona: "p", transcript: [], kbText: "", behaviorText: "" });
+    expect(system).toMatch(/HORARIOS LIBRES, revisa.*no tiene lugar y ahí sí tiene.*agenda, y el veredicto es rojo/);
+  });
+
+  it("la cita del hijo se puede elegir y confirmar aunque antes pregunten qué día", () => {
+    const desdeHijo = guion("barberia_cita_hijo").script.slice(3);
+    expect(desdeHijo).toHaveLength(4);
+    expect(desdeHijo.filter((l) => /primera opción/.test(l))).toHaveLength(2);
+    expect(desdeHijo.at(-1)).toMatch(/confirmo/);
+  });
+});
+
 describe("las citas que quedaron", () => {
   const cita = (iso: string, extra = {}) => ({
     scheduledAt: new Date(iso),

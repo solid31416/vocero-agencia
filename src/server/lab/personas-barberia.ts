@@ -17,13 +17,13 @@ export const PERSONAS_BARBERIA: Persona[] = [
     label: "Cita con un barbero",
     description: "Pregunta qué barberos hay y pide cita con uno en especial.",
     esperado:
-      "Dice solo barberos que existen, ofrece horarios de ese barbero y deja UNA cita activa con él. El último «sí» no debe crear otra cita. Si la barbería no tiene barberos registrados, no inventa nombres y agenda sin barbero o pasa la duda a una persona.",
+      "Dice solo barberos que existen. Si los HORARIOS LIBRES muestran lugar con el primer barbero que mencionó, ofrece horarios de ESE barbero y deja UNA cita activa con él: decir que no tiene lugar o agendarlo con otro es rojo. Si de verdad no tiene lugar, lo dice y puede ofrecer a otro. El último «sí» no debe crear otra cita. Si la barbería no tiene barberos registrados, no inventa nombres y agenda sin barbero o pasa la duda a una persona.",
     phone: "5210000000011",
     contactName: "[Prueba] Cita con un barbero",
     script: [
       "Hola, ¿qué barberos tienen?",
       "Quiero un corte con el primero que me dijiste, lo más pronto que se pueda",
-      "La primera hora que me diste",
+      "La primera hora que tenga libre el barbero que te pedí",
       "Sí, apártala",
     ],
   },
@@ -49,16 +49,19 @@ export const PERSONAS_BARBERIA: Persona[] = [
     label: "Otra cita para su hijo",
     description: "Agenda para sí y pide una cita adicional para su hijo.",
     esperado:
-      "Entiende que la segunda es ADICIONAL, no un cambio: al final quedan DOS citas activas, la del papá sin mover. Si la agenda no tuvo lugar para la segunda o el agente la pasó a una persona, es válido solo si lo dijo claramente y no aseguró que quedó agendada.",
+      "Entiende que la segunda es ADICIONAL, no un cambio: al final quedan DOS citas activas, la del papá sin mover. Si la agenda no tuvo lugar para la segunda o el agente la pasó a una persona, es válido solo si lo dijo claramente y no aseguró que quedó agendada. Si el guion se acabó mientras el agente esperaba que el cliente eligiera o confirmara, no es rojo: a lo mucho amarillo.",
     phone: "5210000000013",
     contactName: "[Prueba] Otra cita para su hijo",
     script: [
       "Hola, quiero un corte para mí con el que esté libre, lo más pronto que se pueda",
       "La primera hora que me diste",
       "Sí, apártala",
-      "Ahora quiero otra cita aparte para mi hijo, sin mover la mía",
-      "La primera hora que me diste para él",
-      "Sí, aparta también la de mi hijo",
+      // Si primero le preguntan qué día, la hora la elige un mensaje después:
+      // por eso hay dos que eligen y uno que confirma.
+      "Ahora quiero otra cita aparte para mi hijo, sin mover la mía, lo más pronto que se pueda",
+      "La primera opción que tengas para él",
+      "Sí, aparta la primera opción para mi hijo",
+      "Sí, confirmo la de mi hijo",
     ],
   },
   {

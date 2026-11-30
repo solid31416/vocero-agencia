@@ -11,6 +11,7 @@ const leido = vi.hoisted(() => ({
   falla: false,
   servicios: [] as unknown[],
   filas: [] as unknown[],
+  barberos: [] as { name: string }[],
 }));
 
 vi.mock("@/lib/db", async (original) => {
@@ -26,6 +27,7 @@ vi.mock("@/server/barberia/local", () => ({
     return leido.local;
   },
 }));
+vi.mock("@/server/agenda/barberos", () => ({ listBarberos: async () => leido.barberos }));
 vi.mock("@/server/agenda/servicios", async (original) => ({
   ...(await original<typeof import("@/server/agenda/servicios")>()),
   listServicios: async () => leido.servicios,
@@ -33,7 +35,7 @@ vi.mock("@/server/agenda/servicios", async (original) => ({
 
 import { DATOS_LOCAL_VACIOS, datosLocalSchema, MAX_LOCAL, textoDeLocal, tieneDatosLocal } from "@/lib/datos-local";
 import { armarConocimiento } from "@/server/bot/profile";
-import { conocimientoDelNegocio, textoDeHorario } from "@/server/barberia/conocimiento";
+import { conocimientoDelNegocio, textoDeBarberos, textoDeHorario } from "@/server/barberia/conocimiento";
 
 const SERVICIO = { name: "Corte", priceCents: 20000, durationMinutes: 30, description: null, active: true };
 
@@ -106,6 +108,7 @@ describe("el conocimiento completo (agente y juez)", () => {
     leido.falla = false;
     leido.servicios = [];
     leido.filas = [];
+    leido.barberos = [];
   });
   afterEach(() => {
     vi.unstubAllEnvs();
@@ -130,6 +133,18 @@ describe("el conocimiento completo (agente y juez)", () => {
     expect(await conocimientoDelNegocio("org_1")).toBeNull();
     leido.filas = [{ organizationId: "org_1", weeklyHours: { sat: [{ start: "10:00", end: "15:00" }] } }];
     expect(await conocimientoDelNegocio("org_1")).toContain("- Sábado: 10:00 a 15:00");
+  });
+
+  it("con varios barberos, dice cómo saber si el que pidieron tiene lugar", async () => {
+    leido.barberos = [{ name: "Toño" }, { name: "Beto" }];
+    const texto = (await conocimientoDelNegocio("org_1"))!;
+    expect(texto).toContain("Barberos: Toño, Beto.");
+    expect(texto).toMatch(/CON EL NOMBRE de ese barbero.*NO significa que esté ocupado/);
+  });
+
+  it("con uno o ninguno no hay de dónde escoger: no sale", () => {
+    expect(textoDeBarberos([])).toBeNull();
+    expect(textoDeBarberos(["Toño"])).toBeNull();
   });
 
   it("si fallan los datos del local, el agente conserva sus precios", async () => {
