@@ -21,6 +21,10 @@ type KbEntry = typeof schema.kbEntry.$inferSelect;
  * (`/api/bot/llm`, que le pone la llave de Ajustes → IA) y `model`, el que
  * eligió el negocio. `null` sin proveedor de IA configurado o con la llave
  * pausada: el cerebro no tiene con qué pensar por el CRM.
+ *
+ * Barbería — `faq`: las preguntas y respuestas de Conocimiento, una por una y
+ * en el mismo orden que en `kb` (que no cambia). Con ellas Nea manda la
+ * respuesta guardada tal cual. Aditiva: quien no la conozca la ignora.
  */
 export type BotLlm = { path: string; model: string } | null;
 
@@ -53,6 +57,9 @@ export function serializeBotProfile(
       tools: herramientasEfectivas(profile.tools),
     },
     kb: armarConocimiento(kb, negocio),
+    faq: kb.flatMap((e) =>
+      e.kind === "qa" && e.question && e.answer ? [{ question: e.question, answer: e.answer }] : []
+    ),
     resources: [] as { label: string; url: string }[],
     llm,
   };

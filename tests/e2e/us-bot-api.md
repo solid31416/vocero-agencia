@@ -51,13 +51,14 @@ El bot externo no adivina el negocio: lo lee de las mismas dos pantallas que
 edita el dueño (Agente y su knowledge base). Este endpoint es el contrato.
 
 14. `GET /api/bot/profile` con la key → **200** con la forma exacta
-    `{profile: {name, tone, instructions, escalationRules, greeting}, kb, resources}`.
+    `{profile: {name, tone, instructions, escalationRules, greeting, role, tools}, kb, faq, resources, llm}`.
     Los cinco campos del perfil coinciden con lo guardado en la pantalla Agente;
     los opcionales vacíos viajan como `null`, no como cadena vacía.
 15. `kb` es el knowledge base ya renderizado (`P:`/`R:` para las preguntas,
     los bloques tal cual, en el orden de la pantalla). Con el KB vacío viaja
     la cadena canónica `(knowledge base vacío)`, no `null`: el bot puede
-    inyectarla en su prompt sin ramificar.
+    inyectarla en su prompt sin ramificar. `faq` trae las mismas preguntas y
+    respuestas una por una (`[{question, answer}]`), sin los bloques; vacía, `[]`.
 16. `profile.enabled` NO viene, ni con el interruptor encendido ni apagado:
     ese flag decide si el CRM despacha (036), y el cerebro se pausa por
     conversación (`aiEnabled` y los handoffs).

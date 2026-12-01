@@ -93,6 +93,7 @@ describe("serializeBotProfile", () => {
         tools: ["ficha", "etapa", "agendar", "reprogramar", "salida", "escalar"],
       },
       kb: "P: ¿Cuánto cuesta?\nR: $800.",
+      faq: [{ question: "¿Cuánto cuesta?", answer: "$800." }],
       resources: [],
       llm: null,
     });
@@ -116,6 +117,7 @@ describe("serializeBotProfile", () => {
 
   it("KB vacío → render canónico '(knowledge base vacío)'", () => {
     expect(serializeBotProfile(profileRow(), []).kb).toBe("(knowledge base vacío)");
+    expect(serializeBotProfile(profileRow(), []).faq).toEqual([]);
   });
 
   it("enabled NO viaja: gobierna solo la IA in-process", () => {
@@ -133,6 +135,11 @@ describe("serializeBotProfile", () => {
     const block: KbEntry = { ...qa("x", "y"), kind: "block", question: null, answer: null, content: "Horario: L-V 9-18." };
     const out = serializeBotProfile(profileRow(), [qa("¿Dónde están?", "En Querétaro."), block]);
     expect(out.kb).toBe("P: ¿Dónde están?\nR: En Querétaro.\n\nHorario: L-V 9-18.");
+    // Barbería — aparte solo van las preguntas con respuesta, sin cambiarles nada.
+    const varias = [block, qa("¿Horario?", "L-V.\n\nP: no es otra\nR: es la misma"), qa("¿Vacía?", "")];
+    expect(serializeBotProfile(profileRow(), varias, null, "Servicios: Corte").faq).toEqual([
+      { question: "¿Horario?", answer: "L-V.\n\nP: no es otra\nR: es la misma" },
+    ]);
   });
 });
 
