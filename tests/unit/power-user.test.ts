@@ -50,7 +50,7 @@ type Handler = (req: Request, ctx: unknown) => Promise<Response>;
 
 const RUTAS = [
   "agent/profile", "agent/profile/preset", "kb", "kb/[id]", "kb/size",
-  "lab/runs", "lab/runs/[id]", "lab/suggestions/apply",
+  "lab/pregunta", "lab/runs", "lab/runs/[id]", "lab/suggestions/apply",
   "settings/ai", "settings/ai/models", "settings/ai/test",
   "settings/whatsapp", "settings/whatsapp/embedded", "settings/whatsapp/test",
   "settings/webhook", "settings/webhook/eventos", "settings/channels",

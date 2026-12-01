@@ -15,6 +15,7 @@ import {
   TrendingUp,
   XCircle,
 } from "lucide-react";
+import { ProbarPregunta } from "@/components/lab/probar-pregunta";
 import { useEvents } from "@/components/use-events";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -190,6 +191,8 @@ export function LabClient() {
           </div>
         </div>
       )}
+
+      <ProbarPregunta disabled={!brainConnected || running || launching} />
 
       {running && progress && (
         <div className="mx-6 mt-4 rounded-lg border bg-card p-4">

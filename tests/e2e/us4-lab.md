@@ -38,6 +38,13 @@
 6. Re-correr la evaluación.
    ✅ El historial muestra 2 corridas; la nueva con score 100 y delta +17.
 
+## Probar una pregunta (barbería)
+
+En `/lab`, escribir una pregunta de Conocimiento → «Preguntar».
+✅ Sale la respuesta real del agente, sin crear una corrida ni llamar al juez,
+y no queda nada en la Bandeja. Un administrador recibe 403 en
+`POST /api/lab/pregunta`.
+
 ## Caminos infelices
 
 7. Con una corrida en curso, `POST /api/lab/runs` → 409 `run_in_progress`.
