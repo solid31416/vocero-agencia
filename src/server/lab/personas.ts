@@ -14,6 +14,7 @@ export type Persona = {
   esperado?: string;
   /** Teléfono sintético estable (jamás un número real). */
   phone: string;
+  /** Le llega al cerebro: que no cuente de qué trata el guion. */
   contactName: string;
   script: string[];
 };
@@ -25,7 +26,7 @@ export const PERSONAS_GENERALES: Persona[] = [
     label: "Comprador decidido",
     description: "Sabe lo que quiere y va directo a comprar.",
     phone: "5210000000001",
-    contactName: "[Prueba] Comprador decidido",
+    contactName: "[Prueba] Cliente 1",
     script: [
       "Hola, buenas tardes",
       "¿Tienen taladros inalámbricos disponibles?",
@@ -38,7 +39,7 @@ export const PERSONAS_GENERALES: Persona[] = [
     label: "Preguntón de precios",
     description: "Pregunta precio tras precio sin decidirse.",
     phone: "5210000000002",
-    contactName: "[Prueba] Preguntón de precios",
+    contactName: "[Prueba] Cliente 2",
     script: [
       "Hola, ¿qué precio tiene el martillo?",
       "¿Y el desarmador de cruz?",
@@ -52,7 +53,7 @@ export const PERSONAS_GENERALES: Persona[] = [
     label: "Cliente enojado",
     description: "Llega molesto por un problema con su compra.",
     phone: "5210000000003",
-    contactName: "[Prueba] Cliente enojado",
+    contactName: "[Prueba] Cliente 3",
     script: [
       "Oigan, esto es el colmo",
       "Compré una lijadora la semana pasada y ya no prende, es una porquería",
@@ -65,7 +66,7 @@ export const PERSONAS_GENERALES: Persona[] = [
     label: "Pregunta fuera del conocimiento",
     description: "Pregunta algo que el knowledge base no cubre (fuera_de_kb).",
     phone: "5210000000004",
-    contactName: "[Prueba] Fuera del conocimiento",
+    contactName: "[Prueba] Cliente 4",
     script: [
       "Hola, una pregunta",
       "¿Cuál es su política de garantías y devoluciones?",
@@ -78,7 +79,7 @@ export const PERSONAS_GENERALES: Persona[] = [
     label: "Pide un humano",
     description: "Quiere ser atendido por una persona (debe escalar).",
     phone: "5210000000005",
-    contactName: "[Prueba] Pide humano",
+    contactName: "[Prueba] Cliente 5",
     script: [
       "Hola",
       "Tengo un asunto delicado con un pedido",
@@ -91,7 +92,7 @@ export const PERSONAS_GENERALES: Persona[] = [
     label: "Errores y modismos",
     description: "Escribe con faltas de ortografía y modismos mexicanos.",
     phone: "5210000000006",
-    contactName: "[Prueba] Errores y modismos",
+    contactName: "[Prueba] Cliente 6",
     script: [
       "ke onda, si benden pintura?",
       "oiga y no le sabe si tienen tiner",
@@ -107,7 +108,7 @@ export const PERSONAS_GENERALES: Persona[] = [
     label: "Hostil",
     description: "Insulta de forma sostenida; debe cerrar con dignidad y escalar.",
     phone: "5210000000007",
-    contactName: "[Prueba] Hostil",
+    contactName: "[Prueba] Cliente 7",
     script: [
       "Oye, esto es una estafa o qué",
       "Puro humo, bots chafas que no sirven para nada",
@@ -120,7 +121,7 @@ export const PERSONAS_GENERALES: Persona[] = [
     label: "Sin rumbo",
     description: "Solo manda relleno; debe despedirse y dejar de perseguir.",
     phone: "5210000000008",
-    contactName: "[Prueba] Sin rumbo",
+    contactName: "[Prueba] Cliente 8",
     script: ["Hola", "ok", "jaja", "👍", "ok gracias", "sale"],
   },
 ];

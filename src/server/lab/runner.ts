@@ -559,6 +559,12 @@ async function upsertTestContact(
   // cambiaría las respuestas de esta: el cliente simulado empieza en limpio.
   const id = rows[0]!.id;
   await vaciarFicha(db, organizationId, id);
+  // El nombre le llega al cerebro. Los de antes contaban el guion («Otra cita
+  // para su hijo»): se actualiza también en los contactos que ya existían.
+  await db
+    .update(schema.contact)
+    .set({ name: persona.contactName })
+    .where(scoped(schema.contact.organizationId, organizationId, eq(schema.contact.id, id)));
   return id;
 }
 

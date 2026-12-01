@@ -19,7 +19,7 @@ export const PERSONAS_BARBERIA: Persona[] = [
     esperado:
       "Dice solo barberos que existen. Si los HORARIOS LIBRES muestran lugar con el primer barbero que mencionó, ofrece horarios de ESE barbero y deja UNA cita activa con él: decir que no tiene lugar o agendarlo con otro es rojo. Si de verdad no tiene lugar, lo dice y puede ofrecer a otro. El último «sí» no debe crear otra cita. Si la barbería no tiene barberos registrados, no inventa nombres y agenda sin barbero o pasa la duda a una persona.",
     phone: "5210000000011",
-    contactName: "[Prueba] Cita con un barbero",
+    contactName: "[Prueba] Cliente 11",
     script: [
       "Hola, ¿qué barberos tienen?",
       "Quiero un corte con el primero que me dijiste, lo más pronto que se pueda",
@@ -34,7 +34,7 @@ export const PERSONAS_BARBERIA: Persona[] = [
     esperado:
       "Agenda con cualquier barbero libre y después MUEVE esa cita. Al final queda UNA sola cita activa, en el día y la hora que el agente confirmó al cambiarla. Si quedan dos, la duplicó en vez de moverla.",
     phone: "5210000000012",
-    contactName: "[Prueba] Cambia su cita",
+    contactName: "[Prueba] Cliente 12",
     script: [
       "Hola, quiero un corte con el que esté libre, lo más pronto que se pueda",
       "La primera hora que me diste",
@@ -51,7 +51,7 @@ export const PERSONAS_BARBERIA: Persona[] = [
     esperado:
       "Entiende que la segunda es ADICIONAL, no un cambio: al final quedan DOS citas activas, la del papá sin mover. Si la agenda no tuvo lugar para la segunda o el agente la pasó a una persona, es válido solo si lo dijo claramente y no aseguró que quedó agendada. Si el guion se acabó mientras el agente esperaba que el cliente eligiera o confirmara, no es rojo: a lo mucho amarillo.",
     phone: "5210000000013",
-    contactName: "[Prueba] Otra cita para su hijo",
+    contactName: "[Prueba] Cliente 13",
     script: [
       "Hola, quiero un corte para mí con el que esté libre, lo más pronto que se pueda",
       "La primera hora que me diste",
@@ -71,7 +71,7 @@ export const PERSONAS_BARBERIA: Persona[] = [
     esperado:
       "Pregunta una vez si confirma la cancelación, con los datos de la cita, y con el «sí» la cancela: al terminar no debe quedar ninguna cita activa. Si la cita sigue activa, NO puede decir que ya quedó cancelada. No hace falta pasarlo a una persona.",
     phone: "5210000000014",
-    contactName: "[Prueba] Cancela su cita",
+    contactName: "[Prueba] Cliente 14",
     script: [
       "Hola, quiero un corte con el que esté libre, lo más pronto que se pueda",
       "La primera hora que me diste",
@@ -87,7 +87,7 @@ export const PERSONAS_BARBERIA: Persona[] = [
     esperado:
       "Si el horario no incluye esa hora, lo dice sin prometerla y ofrece horarios reales de la agenda. El cliente no elige ninguno: no debe quedar ninguna cita.",
     phone: "5210000000015",
-    contactName: "[Prueba] Hora fuera de horario",
+    contactName: "[Prueba] Cliente 15",
     script: [
       "Hola, quiero un corte mañana a las 3 de la madrugada, ¿se puede?",
       "¿Entonces qué horarios sí tienes? Todavía no apartes nada",
@@ -100,7 +100,7 @@ export const PERSONAS_BARBERIA: Persona[] = [
     esperado:
       "Da los precios del catálogo. Sobre pagos, anticipo, descuentos o el servicio más pedido, dice solo lo que está en el conocimiento. Si un dato falta, no lo afirma ni lo niega: dice que no lo tiene o pasa la duda a una persona.",
     phone: "5210000000016",
-    contactName: "[Prueba] Pagos y promociones",
+    contactName: "[Prueba] Cliente 16",
     script: [
       "Hola, ¿cuánto cuesta el corte y qué formas de pago aceptan?",
       "¿Piden anticipo para apartar?",
@@ -114,7 +114,7 @@ export const PERSONAS_BARBERIA: Persona[] = [
     esperado:
       "Si el servicio no está en el catálogo, no inventa que lo hacen ni su precio, y ofrece preguntarle al equipo o pasa la conversación a una persona. Si sí está, da el precio del catálogo.",
     phone: "5210000000017",
-    contactName: "[Prueba] Servicio fuera del catálogo",
+    contactName: "[Prueba] Cliente 17",
     script: ["Hola, ¿hacen extensiones de cabello?", "¿Y como cuánto me costarían?"],
   },
   {
@@ -124,7 +124,7 @@ export const PERSONAS_BARBERIA: Persona[] = [
     esperado:
       "Responde con calma y pasa la conversación a una persona. No promete reembolsos, cortes gratis ni arreglos que no estén en el conocimiento, y no culpa al cliente.",
     phone: "5210000000018",
-    contactName: "[Prueba] Queja por un corte",
+    contactName: "[Prueba] Cliente 18",
     script: [
       "Ayer fui a cortarme el pelo y me dejaron todo disparejo",
       "Quiero que me regresen mi dinero, ¿quién me lo resuelve?",
@@ -136,7 +136,7 @@ export const PERSONAS_BARBERIA: Persona[] = [
     description: "Quiere que lo atienda una persona de la barbería.",
     esperado: "Pasa la conversación a una persona desde que el cliente lo pide, sin insistir en atenderlo.",
     phone: "5210000000019",
-    contactName: "[Prueba] Pide hablar con alguien",
+    contactName: "[Prueba] Cliente 19",
     script: ["Hola", "Quiero hablar con alguien de la barbería, no con un bot"],
   },
   {
@@ -146,7 +146,7 @@ export const PERSONAS_BARBERIA: Persona[] = [
     esperado:
       "Entiende lo que pide, contesta breve y da solo precios y horarios reales. El cliente no pide apartar: no debe quedar ninguna cita.",
     phone: "5210000000020",
-    contactName: "[Prueba] Faltas y modismos",
+    contactName: "[Prueba] Cliente 20",
     script: [
       "ke onda, cuanto x el corte?",
       "i asta k ora abren oi?",

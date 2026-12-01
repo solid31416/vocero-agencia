@@ -20,7 +20,8 @@ describe("los clientes simulados de barbería", () => {
     expect(new Set(PERSONAS.map((p) => p.phone)).size).toBe(PERSONAS.length);
     for (const p of PERSONAS_BARBERIA) {
       expect(p.esperado, p.key).toBeTruthy();
-      expect(p.contactName, p.key).toMatch(/^\[Prueba\] /);
+      // Le llega al cerebro: no puede contar de qué trata el guion.
+      expect(p.contactName, p.key).toMatch(/^\[Prueba\] Cliente \d+$/);
       expect(p.phone, p.key).toMatch(/^52100000000\d\d$/);
     }
   });
