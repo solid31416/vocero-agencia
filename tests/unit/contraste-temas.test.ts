@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { COLORES_DE_BARBERO } from "@/components/bookings/booking-look";
 import {
   ACCENT_PRESETS,
   DEFAULT_BRANDING,
@@ -255,6 +256,17 @@ describe("tema claro: no cambia", () => {
     piso(nav, "--text", "--bg-subtle", 7);
     piso(nav, "--text-2", "--bg-hover", 4.5);
     piso(nav, "--text-3", "--bg-subtle", 4.5);
+  });
+});
+
+describe("barbería: los colores de los barberos", () => {
+  it("el nombre se lee encima y el color se despega del fondo", () => {
+    for (let n = 1; n <= COLORES_DE_BARBERO; n++) {
+      for (const t of [claro, oscuro]) {
+        piso(t, "--barbero-fg", `--barbero-${n}`, 4.5);
+        piso(t, `--barbero-${n}`, "--bg", 3);
+      }
+    }
   });
 });
 

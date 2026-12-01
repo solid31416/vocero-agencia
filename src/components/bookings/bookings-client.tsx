@@ -30,7 +30,7 @@ import { cn } from "@/lib/utils";
 import { AgendaList } from "./agenda-list";
 import { BlockDialog } from "./block-dialog";
 import { BookingDrawer, type ActResult } from "./booking-drawer";
-import type { Booking } from "./booking-look";
+import { coloresDeBarberos, type Booking, type ColoresBarbero } from "./booking-look";
 import { CalendarToolbar } from "./calendar-toolbar";
 import { MonthGrid } from "./month-grid";
 import { TimeGrid } from "./time-grid";
@@ -234,6 +234,18 @@ export function BookingsClient({
     () => calendarVisible(all, { showCancelled, showTests }),
     [all, showCancelled, showTests]
   );
+  const colores = useMemo(() => coloresDeBarberos(barberos), [barberos]);
+  // Quién es cada color: el elegido o, sin filtro, los activos y quien tenga
+  // algo en pantalla.
+  const enLeyenda = useMemo(
+    () =>
+      barberos.filter((b) =>
+        barberoFiltro
+          ? b.id === barberoFiltro
+          : b.active || visible.some((v) => v.barbero?.id === b.id)
+      ),
+    [barberos, barberoFiltro, visible]
+  );
   const counts = useMemo(() => {
     const inRange = all.filter((b) => {
       const day = dayIsoInTz(new Date(b.scheduledAtUtc), timezone);
@@ -385,6 +397,8 @@ export function BookingsClient({
             counts={counts}
             timezone={timezone}
             barberos={barberos}
+            enLeyenda={enLeyenda}
+            colores={colores}
             barberoFiltro={barberoFiltro}
             onBarberoFiltro={(id) => {
               setBarberoFiltro(id);
@@ -431,6 +445,7 @@ export function BookingsClient({
               <TimeGrid
                 days={days}
                 bookings={visible}
+                colores={colores}
                 timezone={timezone}
                 weeklyHours={weeklyHours}
                 today={today}
@@ -447,6 +462,7 @@ export function BookingsClient({
                 weeks={monthWeeks(anchor)}
                 month={anchor.slice(0, 7)}
                 bookings={visible}
+                colores={colores}
                 timezone={timezone}
                 today={today}
                 selectedId={selectedId}
@@ -457,6 +473,7 @@ export function BookingsClient({
               <AgendaList
                 range={range}
                 bookings={visible}
+                colores={colores}
                 timezone={timezone}
                 today={today}
                 selectedId={selectedId}
@@ -469,6 +486,7 @@ export function BookingsClient({
         {selected && (
           <BookingDrawer
             booking={selected}
+            colores={colores}
             timezone={timezone}
             today={today}
             nowMs={now ?? Date.now()}
@@ -522,6 +540,8 @@ function StatusBar({
   counts,
   timezone,
   barberos,
+  enLeyenda,
+  colores,
   barberoFiltro,
   onBarberoFiltro,
   showCancelled,
@@ -532,6 +552,8 @@ function StatusBar({
   counts: { sessions: number; blocks: number; cancelled: number; tests: number; google: boolean };
   timezone: string;
   barberos: BarberoOpcion[];
+  enLeyenda: BarberoOpcion[];
+  colores: ColoresBarbero;
   barberoFiltro: string | null;
   onBarberoFiltro: (id: string | null) => void;
   showCancelled: boolean;
@@ -572,7 +594,21 @@ function StatusBar({
         Hora del negocio ({timezone})
         {counts.google && " · Los cambios hechos en Google Calendar no se importan"}
       </span>
-      <Legend />
+      {enLeyenda.length > 0 && (
+        <span className="flex flex-wrap items-center gap-x-3 gap-y-1 font-medium text-text-2">
+          {enLeyenda.map((b) => (
+            <span key={b.id} className="flex items-center gap-1.5">
+              <span
+                aria-hidden
+                className="h-2.5 w-2.5 shrink-0 rounded-full"
+                style={{ backgroundColor: colores.get(b.id) }}
+              />
+              {b.name}
+            </span>
+          ))}
+        </span>
+      )}
+      <Legend conBarberos={enLeyenda.length > 0} />
       <div className="ml-auto flex flex-wrap items-center gap-x-4 gap-y-1.5">
         {(counts.tests > 0 || showTests) && (
           <div className="flex items-center gap-2">
@@ -600,9 +636,10 @@ function StatusBar({
 }
 
 /** Qué significa cada color: sin esto, el ámbar de «no asistió» es adivinanza. */
-function Legend() {
+function Legend({ conBarberos }: { conBarberos: boolean }) {
   const items = [
-    { label: "Agendada", dot: "rounded-full bg-brand" },
+    // Con barberos, lo agendado lleva el color de cada uno.
+    ...(conBarberos ? [] : [{ label: "Agendada", dot: "rounded-full bg-brand" }]),
     { label: "Realizada", dot: "rounded-full bg-success" },
     { label: "No asistió", dot: "rounded-full bg-warning" },
     // El rayado no se lee en un punto de 10 px: un cuadrito con borde sí.

@@ -13,7 +13,14 @@ import {
 } from "@/lib/time/calendar";
 import type { WeeklyHours } from "@/server/agenda/settings";
 import { cn } from "@/lib/utils";
-import { bookingTitle, bookingTone, hasDeliveryIssue, type Booking } from "./booking-look";
+import {
+  bookingTitle,
+  bookingTone,
+  estiloBarbero,
+  hasDeliveryIssue,
+  type Booking,
+  type ColoresBarbero,
+} from "./booking-look";
 
 /**
  * 215 — La rejilla de horas de las vistas Día y Semana, como Google Calendar:
@@ -36,6 +43,7 @@ type Placed = DaySegment & { booking: Booking; col: number; cols: number };
 export function TimeGrid({
   days,
   bookings,
+  colores,
   timezone,
   weeklyHours,
   today,
@@ -49,6 +57,7 @@ export function TimeGrid({
 }: {
   days: string[];
   bookings: Booking[];
+  colores: ColoresBarbero;
   timezone: string;
   weeklyHours: WeeklyHours;
   today: string;
@@ -154,6 +163,7 @@ export function TimeGrid({
             key={day}
             day={day}
             placed={byDay.get(day) ?? []}
+            colores={colores}
             weeklyHours={weeklyHours}
             nowMinutes={day === today ? nowMinutes : null}
             narrow={multi}
@@ -170,6 +180,7 @@ export function TimeGrid({
 function DayColumn({
   day,
   placed,
+  colores,
   weeklyHours,
   nowMinutes,
   narrow,
@@ -179,6 +190,7 @@ function DayColumn({
 }: {
   day: string;
   placed: Placed[];
+  colores: ColoresBarbero;
   weeklyHours: WeeklyHours;
   nowMinutes: number | null;
   /** Columna de semana: en el celular mide ~90 px. */
@@ -213,6 +225,7 @@ function DayColumn({
         <EventBlock
           key={`${p.booking.id}:${p.day}`}
           placed={p}
+          colores={colores}
           narrow={narrow}
           selected={p.booking.id === selectedId}
           onSelect={onSelect}
@@ -234,11 +247,13 @@ function DayColumn({
 
 function EventBlock({
   placed,
+  colores,
   narrow,
   selected,
   onSelect,
 }: {
   placed: Placed;
+  colores: ColoresBarbero;
   narrow: boolean;
   selected: boolean;
   onSelect: (b: Booking) => void;
@@ -273,6 +288,7 @@ function EventBlock({
         selected && "ring-2 ring-brand ring-offset-1 ring-offset-background"
       )}
       style={{
+        ...estiloBarbero(b, colores).box,
         top: top + 1,
         height,
         left: `calc(${(col / cols) * 100}% + 2px)`,
@@ -296,7 +312,9 @@ function EventBlock({
       {showTime && (
         <span
           className={cn(
-            "font-mono text-[10.5px] opacity-80",
+            "font-mono text-[10.5px]",
+            // Sobre el color del barbero, la hora va sin atenuar para leerse.
+            b.status !== "agendada" && "opacity-80",
             // En una línea el nombre manda. En la semana del celular la hora
             // ni se intenta.
             compact ? cn("shrink-0 whitespace-nowrap", narrow && "hidden sm:inline") : "mt-0.5 block truncate"

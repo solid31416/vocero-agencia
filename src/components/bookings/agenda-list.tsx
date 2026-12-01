@@ -5,7 +5,15 @@ import { AlertTriangle, CalendarDays, Sparkles, Video } from "lucide-react";
 import { bookingSegments, hhmm, longDayLabel, spanLabel, type DateRange } from "@/lib/time/calendar";
 import { cn } from "@/lib/utils";
 import { EmptyState } from "@/components/ui/empty-state";
-import { STATUS_LABEL, bookingTitle, bookingTone, hasDeliveryIssue, type Booking } from "./booking-look";
+import {
+  STATUS_LABEL,
+  bookingTitle,
+  bookingTone,
+  estiloBarbero,
+  hasDeliveryIssue,
+  type Booking,
+  type ColoresBarbero,
+} from "./booking-look";
 
 /**
  * 215 — La Lista: las citas del rango, agrupadas por día, como la «Agenda» de
@@ -15,6 +23,7 @@ import { STATUS_LABEL, bookingTitle, bookingTone, hasDeliveryIssue, type Booking
 export function AgendaList({
   range,
   bookings,
+  colores,
   timezone,
   today,
   selectedId,
@@ -22,6 +31,7 @@ export function AgendaList({
 }: {
   range: DateRange;
   bookings: Booking[];
+  colores: ColoresBarbero;
   timezone: string;
   today: string;
   selectedId: string | null;
@@ -73,14 +83,19 @@ export function AgendaList({
                   type="button"
                   onClick={() => onSelect(b)}
                   className={cn(
-                    "flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors hover:bg-row-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-soft",
+                    "flex w-full items-center gap-3 border-l-4 border-transparent px-4 py-2.5 text-left transition-colors hover:bg-row-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-soft",
                     b.id === selectedId && "bg-row-hover"
                   )}
+                  style={estiloBarbero(b, colores).raya}
                 >
                   <span className="w-[6.5rem] shrink-0 font-mono text-[12px] text-text-2">
                     {hhmm(startMin)} – {hhmm(endMin)}
                   </span>
-                  <span aria-hidden className={cn("h-2.5 w-2.5 shrink-0 rounded-full", bookingTone(b).dot)} />
+                  <span
+                    aria-hidden
+                    className={cn("h-2.5 w-2.5 shrink-0 rounded-full", bookingTone(b).dot)}
+                    style={estiloBarbero(b, colores).dot}
+                  />
                   <span className="min-w-0 flex-1">
                     <span
                       className={cn(

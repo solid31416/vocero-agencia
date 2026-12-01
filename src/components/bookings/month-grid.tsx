@@ -3,7 +3,13 @@
 import { useMemo } from "react";
 import { bookingSegments, hhmm, weekdayShortNames } from "@/lib/time/calendar";
 import { cn } from "@/lib/utils";
-import { bookingTitle, bookingTone, type Booking } from "./booking-look";
+import {
+  bookingTitle,
+  bookingTone,
+  estiloBarbero,
+  type Booking,
+  type ColoresBarbero,
+} from "./booking-look";
 
 /**
  * 215 — La vista de mes: de lunes a domingo, hasta tres citas por día y
@@ -17,6 +23,7 @@ export function MonthGrid({
   weeks,
   month,
   bookings,
+  colores,
   timezone,
   today,
   selectedId,
@@ -27,6 +34,7 @@ export function MonthGrid({
   /** `AAAA-MM` del mes que se está viendo: los demás días se atenúan. */
   month: string;
   bookings: Booking[];
+  colores: ColoresBarbero;
   timezone: string;
   today: string;
   selectedId: string | null;
@@ -101,12 +109,17 @@ export function MonthGrid({
                     onSelect(b);
                   }}
                   className={cn(
-                    "flex w-full min-w-0 items-center gap-1.5 rounded-[5px] px-1 py-px text-left text-[11.5px] hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-soft",
+                    "flex w-full min-w-0 items-center gap-1.5 rounded-[5px] border-l-[3px] border-transparent px-1 py-px text-left text-[11.5px] hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-soft",
                     b.id === selectedId && "bg-accent",
                     b.status === "cancelada" && "text-text-3 line-through"
                   )}
+                  style={estiloBarbero(b, colores).raya}
                 >
-                  <span aria-hidden className={cn("h-2 w-2 shrink-0 rounded-full", bookingTone(b).dot)} />
+                  <span
+                    aria-hidden
+                    className={cn("h-2 w-2 shrink-0 rounded-full", bookingTone(b).dot)}
+                    style={estiloBarbero(b, colores).dot}
+                  />
                   <span className="hidden shrink-0 font-mono text-[10.5px] text-text-3 sm:inline">
                     {hhmm(startMin)}
                   </span>

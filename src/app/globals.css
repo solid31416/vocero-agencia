@@ -47,6 +47,18 @@
     --row-hover: #eef4f0;
     /* 215 — Lo no hábil del calendario de Citas (ver .cal-off). */
     --cal-off: #eef4f0;
+    /* Barbería — Un color por barbero en Citas (ver booking-look.ts). Tonos
+       medios, iguales en todos los temas: la letra blanca se lee encima
+       (≥ 4.5:1) y se despegan del fondo claro y del oscuro (≥ 3:1). */
+    --barbero-1: #2a6af0;
+    --barbero-2: #c9460c;
+    --barbero-3: #8d48ee;
+    --barbero-4: #db2777;
+    --barbero-5: #0e7b99;
+    --barbero-6: #a16207;
+    --barbero-7: #15823e;
+    --barbero-8: #64748b;
+    --barbero-fg: #ffffff;
 
     /* Chat: el cliente entra en verde WhatsApp, el CRM contesta en el acento */
     --chat-bg: #eef4f0;
