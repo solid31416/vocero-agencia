@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { longDayLabel } from "@/lib/time/calendar";
+import { dayIsoInTz } from "@/lib/time/slots";
 import { bookingTitle, type Booking } from "./booking-look";
 
 /**
@@ -10,9 +11,12 @@ import { bookingTitle, type Booking } from "./booking-look";
  */
 export function SinCerrar({
   citas,
+  timezone,
   onSelect,
 }: {
   citas: Booking[];
+  /** La del negocio. */
+  timezone: string;
   onSelect: (b: Booking) => void;
 }) {
   const [abierta, setAbierta] = useState(false);
@@ -45,7 +49,7 @@ export function SinCerrar({
                     onClick={() => onSelect(b)}
                     className="text-left underline underline-offset-2"
                   >
-                    {bookingTitle(b)}: {longDayLabel(b.date)}, {b.time}
+                    {bookingTitle(b)}: {longDayLabel(dayIsoInTz(new Date(b.scheduledAtUtc), timezone))}, {b.time}
                   </button>
                 </li>
               ))}

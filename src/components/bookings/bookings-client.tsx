@@ -304,7 +304,8 @@ export function BookingsClient({
   function abrirSinCerrar(b: Booking) {
     if (b.barbero && barberoFiltro && b.barbero.id !== barberoFiltro) setBarberoFiltro(null);
     select(b);
-    reveal(b.date);
+    // `b.date` es para leerse («30 nov 2026»): el día sale de su instante.
+    reveal(dayIsoInTz(new Date(b.scheduledAtUtc), timezone));
   }
 
   function changeView(next: CalendarView) {
@@ -465,7 +466,7 @@ export function BookingsClient({
             </div>
           )}
 
-          <SinCerrar citas={sinCerrar} onSelect={abrirSinCerrar} />
+          <SinCerrar citas={sinCerrar} timezone={timezone} onSelect={abrirSinCerrar} />
 
           <div className="flex min-h-0 flex-1 flex-col px-2 pb-2 sm:px-4 sm:pb-4">
             {view === "dia" || view === "semana" ? (
