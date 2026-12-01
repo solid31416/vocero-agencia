@@ -43,17 +43,18 @@ export function textoDeConfirmacion(d: {
   const bloques = [
     [TITULO_CONFIRMACION],
     [
-      nombre && `*Nombre:* ${nombre}`,
-      d.paraQuien && `*Para:* ${d.paraQuien}`,
-      d.barbero && `*Barbero:* ${d.barbero}`,
-      `*Fecha:* ${fecha}`,
-      `*Hora:* ${hora}`,
+      nombre && `👤 *Nombre:* ${nombre}`,
+      d.paraQuien && `👥 *Para:* ${d.paraQuien}`,
+      d.barbero && `💈 *Barbero:* ${d.barbero}`,
+      `📅 *Fecha:* ${fecha}`,
+      `⏰ *Hora:* ${hora}`,
     ],
     [
       d.local.direccion.trim() && `📍 ${d.local.direccion.trim()}`,
-      d.local.mapa.trim() && `Mapa: ${d.local.mapa.trim()}`,
+      d.local.mapa.trim() && `🗺️ Mapa: ${d.local.mapa.trim()}`,
     ],
-    [d.local.reglas.trim() && `*Antes de venir:* ${d.local.reglas.trim()}`],
+    [d.local.reglas.trim() && `📌 *Antes de venir:* ${d.local.reglas.trim()}`],
+    ["¡Te esperamos! 😊"],
   ];
   return bloques
     .map((b) => b.filter(Boolean).join("\n"))

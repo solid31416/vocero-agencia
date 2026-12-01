@@ -46,6 +46,12 @@ describe("los clientes simulados de barbería", () => {
 });
 
 describe("las instrucciones del rol", () => {
+  it("piden emojis, sin que reemplacen puntos, guiones u horas", () => {
+    expect(ROLES.barberia.instrucciones).toMatch(/Usa de 1 a 3 emojis/);
+    expect(ROLES.barberia.instrucciones).toMatch(/después del punto o del signo, nunca en lugar de él/);
+    expect(ROLES.barberia.instrucciones).toMatch(/No uses emojis de números ni de relojes/);
+  });
+
   it("prohíben afirmar o negar datos que el negocio no capturó", () => {
     expect(ROLES.barberia.instrucciones).toMatch(
       /Tampoco afirmes ni niegues formas de pago, anticipos, descuentos, promociones, garantías o cuál servicio es el más pedido/

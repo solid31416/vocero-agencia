@@ -56,7 +56,7 @@ import {
 
 const ZONA = "America/Mexico_City";
 const AHORA = new Date("2026-11-30T18:31:00.000Z");
-const NEA = "Listo, tu cita quedó confirmada para mañana martes, 1 de diciembre, 10:00 con Toño barber.";
+const NEA = "Listo, tu cita quedó confirmada para mañana martes, 1 de diciembre, 10:00 con Toño barber. 🎉";
 const CITA = {
   cuando: new Date("2026-12-01T16:00:00.000Z"),
   creada: new Date("2026-11-30T18:30:58.000Z"),
@@ -109,7 +109,7 @@ afterEach(() => {
 
 it("la cita de otra persona dice para quién es", async () => {
   baseCon([{ ...CITA, notas: "Para: mi hijo\nCon tijera" }], []);
-  expect(await completar()).toContain("*Nombre:* Elena\n*Para:* mi hijo\n*Barbero:*");
+  expect(await completar()).toContain("👤 *Nombre:* Elena\n👥 *Para:* mi hijo\n💈 *Barbero:*");
   baseCon([CITA], []);
   expect(await completar()).not.toContain("*Para:*");
 });
@@ -120,9 +120,10 @@ describe("lo que dice", () => {
   it("trae los datos de la cita y del local, en la hora del negocio", () => {
     const texto = textoDeConfirmacion({ ...base, local: LOCAL });
     expect(texto.startsWith(TITULO_CONFIRMACION)).toBe(true);
-    expect(texto).toContain("*Nombre:* Elena\n*Barbero:* Toño barber\n*Fecha:* martes, 1 de diciembre\n*Hora:* 10:00");
-    expect(texto).toContain("📍 Calle 1\nMapa: https://maps.app.goo.gl/x");
-    expect(texto).toContain("*Antes de venir:* Llega 5 minutos antes.");
+    expect(texto).toContain("👤 *Nombre:* Elena\n💈 *Barbero:* Toño barber\n📅 *Fecha:* martes, 1 de diciembre\n⏰ *Hora:* 10:00");
+    expect(texto).toContain("📍 Calle 1\n🗺️ Mapa: https://maps.app.goo.gl/x");
+    expect(texto).toContain("📌 *Antes de venir:* Llega 5 minutos antes.");
+    expect(texto.endsWith("¡Te esperamos! 😊")).toBe(true);
   });
 
   it("no dice «mañana»: el cliente lo puede leer otro día", () => {
@@ -136,7 +137,7 @@ describe("lo que dice", () => {
       barbero: null,
       local: DATOS_LOCAL_VACIOS,
     });
-    expect(texto).not.toMatch(/Nombre|Barbero|📍|Mapa|Antes de venir|521|null|undefined|\n{3}/);
+    expect(texto).not.toMatch(/Nombre|Barbero|💈|👤|📍|Mapa|Antes de venir|521|null|undefined|\n{3}/);
     expect(texto).toContain("*Fecha:* martes, 1 de diciembre");
   });
 
