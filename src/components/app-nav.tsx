@@ -77,7 +77,6 @@ export function AppNav({
   apariencia,
   commit,
   agenda = false,
-  caja = false,
   kicker = "CRM · WhatsApp",
   open = false,
   onClose,
@@ -100,8 +99,6 @@ export function AppNav({
    * todavía debe ver la entrada igual.
    */
   agenda?: boolean;
-  /** Barbería — ¿esta instancia tiene Caja (bandera CAJA)? */
-  caja?: boolean;
   /** Solo aplica por debajo de `lg`: en escritorio el lateral es fijo. */
   open?: boolean;
   onClose?: () => void;
@@ -213,7 +210,7 @@ export function AppNav({
   const version = commit ?? { commit: BUILD_COMMIT, verified: BUILD_COMMIT !== "" };
   // #87 — Qué hay en el menú y en qué grupo lo decide `appNavGroups`; aquí
   // solo se pinta.
-  const groups = appNavGroups({ agenda, caja, role });
+  const groups = appNavGroups({ agenda, role });
 
   function renderItem(item: NavItem) {
     const active = isNavActive(pathname, item.href);

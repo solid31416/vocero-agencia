@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { CheckCircle2 } from "lucide-react";
 import type { HygieneBlockDto } from "@/lib/analytics";
-import { formatMoneyCents } from "@/lib/money";
 import { Section, Subhead } from "./section";
 
 /**
@@ -16,14 +15,11 @@ export function HygieneSection({
   data,
   loading,
   error,
-  currency,
 }: {
   data: HygieneBlockDto | null;
   loading: boolean;
   error: string | null;
-  currency: string;
 }) {
-  const money = (c: number) => formatMoneyCents(c, currency) ?? "—";
   const enLista = data ? Math.min(data.silent.length, 8) : 0;
 
   return (
@@ -50,11 +46,6 @@ export function HygieneSection({
                   <span className="ml-1.5 font-normal text-text-3">({data.silentCount})</span>
                 )}
               </Subhead>
-              {data.silentAmountCents > 0 && (
-                <p className="-mt-1 mb-2 text-xs text-text-3">
-                  {money(data.silentAmountCents)} en tratos que se enfrían
-                </p>
-              )}
               {data.silentCount === 0 ? (
                 <p className="text-sm text-text-3">Nadie lleva más de una semana callado.</p>
               ) : (
@@ -70,7 +61,6 @@ export function HygieneSection({
                         </Link>
                         <span className="shrink-0 text-xs text-text-3 tabular-nums">
                           {l.days} días
-                          {l.amountCents ? ` · ${money(l.amountCents)}` : ""}
                         </span>
                       </li>
                     ))}

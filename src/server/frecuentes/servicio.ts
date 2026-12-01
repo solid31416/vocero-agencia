@@ -1,14 +1,12 @@
-import { and, asc, eq, gt, gte, isNotNull, min } from "drizzle-orm";
+import { asc, eq, gt, gte, isNotNull, min } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
 import { scoped } from "@/lib/db/tenant";
 import { perfilCliente, type FrecuenteDto, type PerfilCliente, type Visita } from "@/lib/frecuentes";
-import { cajaEnabled } from "@/server/caja/flag";
-import { asegurarTablas, cajaCobro } from "@/server/caja/store";
 
 /**
  * Barbería — Clientes frecuentes: las visitas salen de las citas REALIZADAS
- * (las de prueba no cuentan) y, si la Caja está encendida, lo cobrado en cada
- * una. Sin Caja el gasto se estima con el precio de lista del servicio.
+ * (las de prueba no cuentan). El gasto es aproximado: el precio de lista del
+ * servicio, en las citas que tienen uno.
  */
 
 const DIA_MS = 86_400_000;
@@ -19,22 +17,11 @@ type FilaVisita = {
   contactId: string;
   nombre: string;
   telefono: string | null;
-  bookingId: string;
   en: Date;
   barbero: string | null;
   servicio: string | null;
   precioCents: number | null;
 };
-
-async function cobrosPorCita(organizationId: string): Promise<Map<string, number>> {
-  if (!cajaEnabled()) return new Map();
-  await asegurarTablas();
-  const filas = await getDb()
-    .select({ bookingId: cajaCobro.bookingId, montoCents: cajaCobro.montoCents })
-    .from(cajaCobro)
-    .where(and(eq(cajaCobro.organizationId, organizationId), isNotNull(cajaCobro.bookingId)));
-  return new Map(filas.map((f) => [f.bookingId!, f.montoCents]));
-}
 
 async function visitas(organizationId: string, ahora: Date, contactId?: string): Promise<FilaVisita[]> {
   const b = schema.booking;
@@ -44,7 +31,6 @@ async function visitas(organizationId: string, ahora: Date, contactId?: string):
       contactId: schema.contact.id,
       nombre: schema.contact.name,
       telefono: schema.contact.phone,
-      bookingId: b.id,
       en: b.scheduledAt,
       barbero: schema.barbero.name,
       servicio: schema.servicio.name,
@@ -88,12 +74,11 @@ async function proximasCitas(organizationId: string, ahora: Date, contactId?: st
   return new Map(filas.filter((f) => f.contactId && f.en).map((f) => [f.contactId!, f.en!]));
 }
 
-function aVisita(f: FilaVisita, cobros: Map<string, number>): Visita {
+function aVisita(f: FilaVisita): Visita {
   return {
     en: f.en,
     barbero: f.barbero,
     servicio: f.servicio,
-    pagadoCents: cobros.get(f.bookingId) ?? null,
     precioCents: f.precioCents,
   };
 }
@@ -105,15 +90,14 @@ function perfil(lista: Visita[], ahora: Date, proxima: Date | null): PerfilClien
 
 /** Todos los clientes con al menos una visita en los últimos 2 años. */
 export async function listaFrecuentes(organizationId: string, ahora = new Date()): Promise<FrecuenteDto[]> {
-  const [filas, cobros, proximas] = await Promise.all([
+  const [filas, proximas] = await Promise.all([
     visitas(organizationId, ahora),
-    cobrosPorCita(organizationId),
     proximasCitas(organizationId, ahora),
   ]);
   const porCliente = new Map<string, { nombre: string; telefono: string | null; visitas: Visita[] }>();
   for (const f of filas) {
     const c = porCliente.get(f.contactId) ?? { nombre: f.nombre, telefono: f.telefono, visitas: [] };
-    c.visitas.push(aVisita(f, cobros));
+    c.visitas.push(aVisita(f));
     porCliente.set(f.contactId, c);
   }
   const out: FrecuenteDto[] = [];
@@ -126,22 +110,21 @@ export async function listaFrecuentes(organizationId: string, ahora = new Date()
 
 export type HistorialDto = {
   perfil: PerfilCliente | null;
-  ultimas: { en: string; barbero: string | null; servicio: string | null; pagadoCents: number | null }[];
+  ultimas: { en: string; barbero: string | null; servicio: string | null }[];
 };
 
 /** La ficha de UN cliente: su perfil y sus últimas visitas. */
 export async function historialCliente(organizationId: string, contactId: string, ahora = new Date()): Promise<HistorialDto> {
-  const [filas, cobros, proximas] = await Promise.all([
+  const [filas, proximas] = await Promise.all([
     visitas(organizationId, ahora, contactId),
-    cobrosPorCita(organizationId),
     proximasCitas(organizationId, ahora, contactId),
   ]);
-  const lista = filas.map((f) => aVisita(f, cobros));
+  const lista = filas.map(aVisita);
   return {
     perfil: perfil(lista, ahora, proximas.get(contactId) ?? null),
     ultimas: lista
       .slice(-5)
       .reverse()
-      .map((v) => ({ en: v.en.toISOString(), barbero: v.barbero, servicio: v.servicio, pagadoCents: v.pagadoCents })),
+      .map((v) => ({ en: v.en.toISOString(), barbero: v.barbero, servicio: v.servicio })),
   };
 }

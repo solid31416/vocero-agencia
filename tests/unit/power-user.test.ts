@@ -189,7 +189,7 @@ describe("lo que ve cada quien", () => {
       "/settings/barberos", "/settings/servicios", "/settings/calendar", "/settings/local",
       "/settings/branding", "/settings/appearance", "/settings/quick-replies", "/settings/team",
     ]);
-    const menu = appNavGroups({ agenda: true, caja: true, role: "admin" }).flatMap((g) => g.items.map((i) => i.href));
+    const menu = appNavGroups({ agenda: true, role: "admin" }).flatMap((g) => g.items.map((i) => i.href));
     expect(menu).toContain("/onboarding");
     expect(menu).not.toContain("/agent");
   });

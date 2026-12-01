@@ -11,7 +11,6 @@ import { agendaEnabled } from "@/server/agenda/flag";
 import { estadoArranque } from "@/server/barberia/arranque";
 import { estadoConexiones } from "@/server/barberia/conexiones";
 import { leerDatosLocal } from "@/server/barberia/local";
-import { cajaEnabled } from "@/server/caja/flag";
 import { reservasEnabled } from "@/server/reservas/flag";
 
 export const dynamic = "force-dynamic";
@@ -43,7 +42,6 @@ export default async function OnboardingPage() {
           local={local}
           conexiones={conexiones}
           reservasUrl={reservasUrl}
-          caja={cajaEnabled()}
         />
       </div>
     );

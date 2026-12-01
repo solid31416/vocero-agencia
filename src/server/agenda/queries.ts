@@ -128,6 +128,41 @@ export async function listBookingsInRange(
   };
 }
 
+/** Más atrás ya nadie se acuerda de si vino. */
+const SIN_CERRAR_DIAS = 60;
+export const SIN_CERRAR_LIMIT = 50;
+
+/**
+ * Barbería — las citas reales que ya terminaron y siguen «agendada», de la más
+ * reciente a la más vieja. Sin marcarlas, el cliente no cuenta en Frecuentes
+ * ni en «Vuelve por tu corte».
+ */
+export async function listBookingsSinCerrar(
+  organizationId: string,
+  now = new Date()
+): Promise<BookingListItem[]> {
+  const settings = await getSettings(organizationId);
+  const b = schema.booking;
+  const rows = await baseQuery()
+    .where(
+      scoped(
+        b.organizationId,
+        organizationId,
+        eq(b.kind, "session"),
+        eq(b.status, "agendada"),
+        eq(b.isTest, false),
+        gte(b.scheduledAt, new Date(now.getTime() - SIN_CERRAR_DIAS * 86_400_000)),
+        lt(b.scheduledAt, now)
+      )
+    )
+    .orderBy(desc(b.scheduledAt))
+    .limit(SIN_CERRAR_LIMIT);
+  return rows
+    // Que ya haya terminado, no solo empezado.
+    .filter((r) => r.booking.scheduledAt.getTime() + r.booking.durationMinutes * 60_000 <= now.getTime())
+    .map((r) => toListItem(r, settings.timezone));
+}
+
 function toListItem(r: Row, timezone: string): BookingListItem {
   const scheduledAtUtc = r.booking.scheduledAt.toISOString();
   const parts = partsInTz(scheduledAtUtc, timezone);

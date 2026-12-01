@@ -38,7 +38,8 @@ function isInternalSignup(): boolean {
   return internalSignupContext().getStore() === true;
 }
 
-const RATE_LIMITED_PATHS = new Set(["/sign-in/email", "/sign-up/email"]);
+// Barbería: cambiar la contraseña pide la actual, así que también se limita.
+const RATE_LIMITED_PATHS = new Set(["/sign-in/email", "/sign-up/email", "/change-password"]);
 
 function createAuth() {
   const env = getEnv();

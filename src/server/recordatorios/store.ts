@@ -1,4 +1,4 @@
-import { desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, lt, lte, sql } from "drizzle-orm";
 import { boolean, integer, jsonb, pgTable, text, timestamp } from "drizzle-orm/pg-core";
 import { customAlphabet } from "nanoid";
 import { getDb } from "@/lib/db";
@@ -10,6 +10,7 @@ import {
   type ConfigRecordatorios,
   type EnvioDto,
 } from "@/lib/recordatorios";
+import type { ResultadoAviso } from "@/server/barberia/avisos";
 
 /**
  * Módulo de la agencia — lo que guardan los recordatorios de cita.
@@ -22,7 +23,14 @@ import {
  * es (cita, instante de la cita, minutos antes) y el UNIQUE impide mandarlo
  * dos veces. Si la cita se reagenda cambia el instante, y sus avisos vuelven
  * a armarse para la hora nueva.
+ *
+ * Barbería — `reintentar_en` solo se llena cuando es seguro que el aviso no
+ * salió. Vacío (también en los de antes) significa que no se repite.
  */
+
+/** Intentos por aviso en total; caben en los 30 minutos de gracia. */
+export const MAX_INTENTOS = 3;
+const ESPERA_MS = 10 * 60_000;
 
 export const recordatorioConfig = pgTable("agencia_recordatorio_config", {
   organizationId: text("organization_id").primaryKey(),
@@ -48,6 +56,8 @@ export const recordatorioEnvio = pgTable("agencia_recordatorio_envio", {
   contacto: text("contacto"),
   respuesta: text("respuesta", { enum: ["confirmo", "reagendar", "cancelo"] }),
   respuestaEn: timestamp("respuesta_en"),
+  intentos: integer("intentos").notNull().default(1),
+  reintentarEn: timestamp("reintentar_en"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
@@ -106,6 +116,11 @@ async function crear(): Promise<void> {
   await db.execute(sql`ALTER TABLE agencia_recordatorio_config ADD COLUMN IF NOT EXISTS texto_reagendar text`);
   await db.execute(sql`ALTER TABLE agencia_recordatorio_envio ADD COLUMN IF NOT EXISTS respuesta text`);
   await db.execute(sql`ALTER TABLE agencia_recordatorio_envio ADD COLUMN IF NOT EXISTS respuesta_en timestamp`);
+  // Barbería — reintentos seguros.
+  await db.execute(
+    sql`ALTER TABLE agencia_recordatorio_envio ADD COLUMN IF NOT EXISTS intentos integer NOT NULL DEFAULT 1`
+  );
+  await db.execute(sql`ALTER TABLE agencia_recordatorio_envio ADD COLUMN IF NOT EXISTS reintentar_en timestamp`);
   await db.execute(sql`
     CREATE TABLE IF NOT EXISTS agencia_recordatorio_respuesta (
       wa_message_id text PRIMARY KEY,
@@ -184,32 +199,61 @@ export async function configsActivas(): Promise<
 
 /**
  * Aparta un aviso para mandarlo. Devuelve el id si este proceso lo ganó, o
- * null si ya existía (mandado, omitido o en curso): así nunca sale dos veces.
+ * null si ya existía (mandado o en curso): así nunca sale dos veces. El que no
+ * salió y ya toca reintentar se vuelve a apartar, en un solo UPDATE.
  */
-export async function apartarEnvio(input: {
-  organizationId: string;
-  bookingId: string;
-  citaEn: Date;
-  minutos: number;
-  contacto: string;
-}): Promise<string | null> {
+export async function apartarEnvio(
+  input: {
+    organizationId: string;
+    bookingId: string;
+    citaEn: Date;
+    minutos: number;
+    contacto: string;
+  },
+  ahora: Date
+): Promise<string | null> {
+  const db = getDb();
   const id = `rec_${nano()}`;
-  const filas = await getDb()
+  const [nuevo] = await db
     .insert(recordatorioEnvio)
     .values({ id, ...input, estado: "enviando" })
     .onConflictDoNothing()
     .returning({ id: recordatorioEnvio.id });
-  return filas[0]?.id ?? null;
+  if (nuevo) return nuevo.id;
+
+  const [otraVez] = await db
+    .update(recordatorioEnvio)
+    .set({
+      estado: "enviando",
+      intentos: sql`${recordatorioEnvio.intentos} + 1`,
+      reintentarEn: null,
+    })
+    .where(
+      scoped(
+        recordatorioEnvio.organizationId,
+        input.organizationId,
+        and(
+          eq(recordatorioEnvio.bookingId, input.bookingId),
+          eq(recordatorioEnvio.citaEn, input.citaEn),
+          eq(recordatorioEnvio.minutos, input.minutos),
+          inArray(recordatorioEnvio.estado, ["omitido", "fallido"]),
+          lt(recordatorioEnvio.intentos, MAX_INTENTOS),
+          lte(recordatorioEnvio.reintentarEn, ahora)
+        )
+      )
+    )
+    .returning({ id: recordatorioEnvio.id });
+  return otraVez?.id ?? null;
 }
 
-export async function cerrarEnvio(
-  id: string,
-  estado: "enviado" | "omitido" | "fallido",
-  detalle: string | null
-): Promise<void> {
+export async function cerrarEnvio(id: string, r: ResultadoAviso, ahora: Date): Promise<void> {
   await getDb()
     .update(recordatorioEnvio)
-    .set({ estado, detalle: detalle?.slice(0, 300) ?? null })
+    .set({
+      estado: r.estado,
+      detalle: r.detalle?.slice(0, 300) ?? null,
+      reintentarEn: r.reintentar ? new Date(ahora.getTime() + ESPERA_MS) : null,
+    })
     .where(eq(recordatorioEnvio.id, id));
 }
 

@@ -2,7 +2,7 @@
  * Barbería — Clientes frecuentes: lo puro (sin base ni red).
  *
  * De las visitas de un cliente (citas realizadas) sale su perfil: cuántas
- * veces vino, cuánto ha dejado, con quién se corta, cada cuánto viene y si ya
+ * veces vino, cuánto ha dejado (aproximado), con quién se corta, cada cuánto viene y si ya
  * le toca volver. Con eso el dueño sabe a quién cuidar y a quién escribirle.
  */
 
@@ -19,9 +19,7 @@ export type Visita = {
   en: Date;
   barbero: string | null;
   servicio: string | null;
-  /** Lo que se cobró en Caja por esa cita (sin propina); null si no se cobró ahí. */
-  pagadoCents: number | null;
-  /** El precio de lista del servicio, para estimar cuando no hay cobro. */
+  /** El precio de lista del servicio; null si la cita no tiene servicio. */
   precioCents: number | null;
 };
 
@@ -46,9 +44,11 @@ export type PerfilCliente = {
   vuelveHacia: string;
   estado: EstadoCliente;
   frecuente: boolean;
-  gastoCents: number;
-  /** true si parte del gasto sale del precio de lista (citas que no pasaron por Caja). */
-  gastoEstimado: boolean;
+  /**
+   * Aproximado: la suma del precio de lista de las visitas que tienen servicio.
+   * null si ninguna lo tiene (no se sabe; no es lo mismo que $0).
+   */
+  gastoCents: number | null;
   barberoFavorito: string | null;
   servicioFavorito: string | null;
   proximaCita: string | null;
@@ -106,14 +106,9 @@ export function perfilCliente(
   else if (visitas.length === 1) estado = "nuevo";
   else estado = "al_dia";
 
-  let gastoCents = 0;
-  let gastoEstimado = false;
+  let gastoCents: number | null = null;
   for (const v of visitas) {
-    if (v.pagadoCents !== null) gastoCents += v.pagadoCents;
-    else if (v.precioCents !== null) {
-      gastoCents += v.precioCents;
-      gastoEstimado = true;
-    }
+    if (v.precioCents !== null) gastoCents = (gastoCents ?? 0) + v.precioCents;
   }
 
   return {
@@ -126,7 +121,6 @@ export function perfilCliente(
     estado,
     frecuente: (visitasAnio ?? visitas.length) >= VISITAS_FRECUENTE,
     gastoCents,
-    gastoEstimado,
     barberoFavorito: favorito(visitas.map((v) => v.barbero)),
     servicioFavorito: favorito(visitas.map((v) => v.servicio)),
     proximaCita: proximaCita && proximaCita.getTime() > ahora.getTime() ? proximaCita.toISOString() : null,
@@ -162,6 +156,8 @@ export type FrecuenteDto = PerfilCliente & {
 
 export type FiltroFrecuentes = "todos" | "frecuentes" | "le_toca" | "perdido" | "nuevo";
 
+const gasto = (c: FrecuenteDto): number => c.gastoCents ?? 0;
+
 /** Orden de la lista: primero a quién conviene escribirle, luego los mejores clientes. */
 export function ordenar(lista: FrecuenteDto[], filtro: FiltroFrecuentes): FrecuenteDto[] {
   const f =
@@ -171,9 +167,9 @@ export function ordenar(lista: FrecuenteDto[], filtro: FiltroFrecuentes): Frecue
         ? lista.filter((c) => c.frecuente)
         : lista.filter((c) => c.estado === filtro);
   return [...f].sort((a, b) => {
-    if (filtro === "le_toca" || filtro === "perdido") return b.gastoCents - a.gastoCents || b.visitas - a.visitas;
+    if (filtro === "le_toca" || filtro === "perdido") return gasto(b) - gasto(a) || b.visitas - a.visitas;
     if (filtro === "nuevo") return a.diasDesdeUltima - b.diasDesdeUltima;
-    return b.visitas - a.visitas || b.gastoCents - a.gastoCents;
+    return b.visitas - a.visitas || gasto(b) - gasto(a);
   });
 }
 

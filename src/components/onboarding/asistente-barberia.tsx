@@ -11,7 +11,7 @@ import { Label } from "@/components/ui/label";
 import { NumeroInput } from "@/components/ui/numero-input";
 import { CamposLocal, problemaDeLocal } from "@/components/barberia/campos-local";
 import { PasoConexiones } from "@/components/onboarding/paso-conexiones";
-import { pesos } from "@/lib/caja";
+import { pesos } from "@/lib/pesos";
 import { tieneDatosLocal, type DatosLocal } from "@/lib/datos-local";
 import type { EstadoArranque } from "@/server/barberia/arranque";
 import type { EstadoConexiones } from "@/server/barberia/conexiones";
@@ -80,14 +80,12 @@ export function AsistenteBarberia({
   local,
   conexiones,
   reservasUrl,
-  caja,
 }: {
   estado: EstadoArranque;
   local: DatosLocal;
   /** null = quien mira no es power user. */
   conexiones: EstadoConexiones | null;
   reservasUrl: string | null;
-  caja: boolean;
 }) {
   const router = useRouter();
   const PASOS = pasosPara(conexiones);
@@ -184,7 +182,6 @@ export function AsistenteBarberia({
             conLocal={conLocal}
             conexiones={conexiones}
             reservasUrl={reservasUrl}
-            caja={caja}
             irA={setPaso}
           />
         )}
@@ -356,7 +353,7 @@ function PasoServicios({ estado, ocupado, correr, siguiente }: PasoProps & { sig
       <div>
         <h2 className="text-lg font-semibold">¿Qué cobras?</h2>
         <p className="text-sm text-muted-foreground">
-          Ajusta el precio y toca «Agregar». El agente usa esta lista para contestar precios, y la Caja para cobrar.
+          Ajusta el precio y toca «Agregar». El agente usa esta lista para contestar precios.
         </p>
       </div>
       <ul className="divide-y rounded-md border" data-arranque-sugeridos>
@@ -597,14 +594,12 @@ function PasoListo({
   conLocal,
   conexiones,
   reservasUrl,
-  caja,
   irA,
 }: {
   estado: EstadoArranque;
   conLocal: boolean;
   conexiones: EstadoConexiones | null;
   reservasUrl: string | null;
-  caja: boolean;
   irA: (p: PasoKey) => void;
 }) {
   const faltan = TODOS.filter((p) => esBase(p.key) && !estado[p.key].listo);
@@ -637,14 +632,6 @@ function PasoListo({
             <span className="block text-xs text-muted-foreground">Citas → «Nueva cita», con barbero y servicio.</span>
           </Link>
         </li>
-        {caja && (
-          <li>
-            <Link href="/caja" className="block rounded-lg border p-3 hover:bg-accent">
-              <span className="font-medium">Cobrar y ver comisiones</span>
-              <span className="block text-xs text-muted-foreground">Caja: lo del día y lo de cada barbero.</span>
-            </Link>
-          </li>
-        )}
         {reservasUrl && (
           <li className="sm:col-span-2">
             <div className="rounded-lg border p-3">

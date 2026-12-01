@@ -150,7 +150,26 @@ export const POST = conSesion(async (session, req: Request) => {
     })
     .returning();
   if (!inserted[0]) {
-    return apiError(409, "duplicate", "Ya existe un contacto con ese teléfono");
+    // Con quién es: la pantalla lo reutiliza en vez de trabarse.
+    const [existente] = await db
+      .select({ id: schema.contact.id, name: schema.contact.name, phone: schema.contact.phone })
+      .from(schema.contact)
+      .where(
+        scoped(
+          schema.contact.organizationId,
+          session.organizationId,
+          eq(schema.contact.channel, "whatsapp"),
+          eq(schema.contact.waIdentity, phone)
+        )
+      )
+      .limit(1);
+    return Response.json(
+      {
+        error: { code: "duplicate", message: "Ya existe un contacto con ese teléfono" },
+        ...(existente ? { contact: existente } : {}),
+      },
+      { status: 409 }
+    );
   }
 
   // Y su lead: un contacto sin lead es invisible en el Pipeline, que es la

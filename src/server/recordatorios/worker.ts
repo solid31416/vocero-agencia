@@ -1,4 +1,4 @@
-import { and, desc, eq, gt, isNotNull, lte } from "drizzle-orm";
+import { eq, gt, isNotNull, lte } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
 import { scoped } from "@/lib/db/tenant";
 import {
@@ -12,8 +12,15 @@ import {
   variablesPlantilla,
   type ConfigRecordatorios,
 } from "@/lib/recordatorios";
+import {
+  chatDeWhatsapp,
+  enviado,
+  fallido,
+  mandarPlantilla,
+  rechazadoPorMeta,
+  type ResultadoAviso,
+} from "@/server/barberia/avisos";
 import { sendBotones, sendText, SendError } from "@/server/inbox/send";
-import { sendTemplate } from "@/server/whatsapp/templates";
 import { recordatoriosEnabled } from "./flag";
 import { apartarEnvio, cerrarEnvio, configsActivas } from "./store";
 
@@ -24,7 +31,9 @@ import { apartarEnvio, cerrarEnvio, configsActivas } from "./store";
  *
  * - Ventana de 24 h abierta → el texto del dueño.
  * - Cerrada → la plantilla aprobada que eligió; sin plantilla, se omite y
- *   queda anotado por qué.
+ *   queda anotado por qué. Quien no tiene conversación también la recibe.
+ * - Barbería: si es seguro que no salió, se intenta otra vez (máximo 3, dentro
+ *   de los 30 minutos de gracia). Si quizá salió, no se repite.
  * - Nunca citas de prueba (Laboratorio), bloqueos ni canceladas.
  * - Un fallo aquí jamás tumba nada: se anota en la bitácora del aviso.
  */
@@ -113,19 +122,22 @@ async function revisarOrganizacion(
   let enviados = 0;
   for (const { booking, contacto, barbero, servicio } of citas) {
     for (const minutos of avisosVencidos(ahora, booking.scheduledAt, config.avisos)) {
-      const id = await apartarEnvio({
-        organizationId,
-        bookingId: booking.id,
-        citaEn: booking.scheduledAt,
-        minutos,
-        contacto: contacto ?? "",
-      });
-      if (!id) continue; // ya salió (o lo está mandando otra pasada)
+      const id = await apartarEnvio(
+        {
+          organizationId,
+          bookingId: booking.id,
+          citaEn: booking.scheduledAt,
+          minutos,
+          contacto: contacto ?? "",
+        },
+        ahora
+      );
+      if (!id) continue; // ya salió, lo está mandando otra pasada o todavía no toca reintentar
       const r = await mandar(organizationId, config, booking, contacto, zona, id, {
         barbero,
         servicio,
       });
-      await cerrarEnvio(id, r.estado, r.detalle);
+      await cerrarEnvio(id, r, ahora);
       if (r.estado === "enviado") enviados += 1;
     }
   }
@@ -140,11 +152,7 @@ async function mandar(
   zona: string,
   envioId: string,
   cita: { barbero: string | null; servicio: string | null } = { barbero: null, servicio: null }
-): Promise<{ estado: "enviado" | "omitido" | "fallido"; detalle: string | null }> {
-  const conversationId = await conversacionDe(organizationId, booking);
-  if (!conversationId) {
-    return { estado: "omitido", detalle: "El cliente no tiene conversación de WhatsApp" };
-  }
+): Promise<ResultadoAviso> {
   const valores = {
     nombre: primerNombre(contacto),
     ...fechaYHora(booking.scheduledAt, zona),
@@ -153,12 +161,24 @@ async function mandar(
     servicio: cita.servicio,
   };
 
+  const conversacion = await conversacionDe(organizationId, booking);
+  const conPlantilla = () =>
+    mandarPlantilla({
+      organizationId,
+      contactId: booking.contactId,
+      conversationId: conversacion?.id ?? null,
+      plantillaId: config.plantillaId,
+      variables: variablesPlantilla(valores),
+    });
+  if (!conversacion) return conPlantilla();
+  const conversationId = conversacion.id;
+
   const texto = armarTexto(config.texto, valores);
 
-  // Con botones: Confirmo / Reagendar / Cancelar. Si el canal o Meta no los
-  // aceptan, sale el mismo texto sin botones; con la ventana cerrada, la plantilla.
-  let ventanaCerrada = false;
-  if (config.botones) {
+  // Con botones: Confirmo / Reagendar / Cancelar. Si el canal no los tiene o
+  // Meta los rechaza, sale el mismo texto sin botones; con la ventana cerrada,
+  // la plantilla. Si no se sabe si salieron, no se manda nada más.
+  if (config.botones && conversacion.channel === "whatsapp") {
     try {
       await sendBotones({
         organizationId,
@@ -167,75 +187,44 @@ async function mandar(
         botones: BOTONES_CITA.map((b) => ({ id: idBotonCita(b.accion, envioId), titulo: b.titulo })),
         textoEnHilo: textoConBotones(texto),
       });
-      return { estado: "enviado", detalle: "Con botones (ventana abierta)" };
+      return enviado("Con botones (ventana abierta)");
     } catch (err) {
-      ventanaCerrada = err instanceof SendError && err.code === "window_closed";
-      if (!ventanaCerrada) {
-        console.warn("[recordatorios] sin botones:", err instanceof Error ? err.message : err);
-      }
+      if (ventanaCerrada(err)) return conPlantilla();
+      if (!rechazadoPorMeta(err)) return fallido(err);
+      console.warn("[recordatorios] sin botones:", err instanceof Error ? err.message : err);
     }
   }
 
-  if (!ventanaCerrada) {
-    try {
-      await sendText({ organizationId, conversationId, text: texto });
-      return { estado: "enviado", detalle: "Texto (ventana abierta)" };
-    } catch (err) {
-      if (!(err instanceof SendError && err.code === "window_closed")) {
-        return { estado: "fallido", detalle: err instanceof Error ? err.message : String(err) };
-      }
-    }
-  }
-
-  if (!config.plantillaId) {
-    return {
-      estado: "omitido",
-      detalle: "Ventana de 24 h cerrada y sin plantilla elegida",
-    };
-  }
   try {
-    await sendTemplate({
-      organizationId,
-      conversationId,
-      templateId: config.plantillaId,
-      variables: variablesPlantilla(valores),
-    });
-    return { estado: "enviado", detalle: "Plantilla (ventana cerrada)" };
+    await sendText({ organizationId, conversationId, text: texto });
+    return enviado("Texto (ventana abierta)");
   } catch (err) {
-    return { estado: "fallido", detalle: err instanceof Error ? err.message : String(err) };
+    return ventanaCerrada(err) ? conPlantilla() : fallido(err);
   }
+}
+
+function ventanaCerrada(err: unknown): boolean {
+  return err instanceof SendError && err.code === "window_closed";
 }
 
 /** La conversación de la cita; si no quedó ligada, la más reciente del contacto. */
 async function conversacionDe(
   organizationId: string,
   booking: typeof schema.booking.$inferSelect
-): Promise<string | null> {
-  const db = getDb();
+): Promise<{ id: string; channel: string } | null> {
   if (booking.conversationId) {
-    const [c] = await db
-      .select({ id: schema.conversation.id, isTest: schema.conversation.isTest })
+    const [c] = await getDb()
+      .select({
+        id: schema.conversation.id,
+        channel: schema.conversation.channel,
+        isTest: schema.conversation.isTest,
+      })
       .from(schema.conversation)
       .where(scoped(schema.conversation.organizationId, organizationId, eq(schema.conversation.id, booking.conversationId)))
       .limit(1);
-    if (c && !c.isTest) return c.id;
+    if (c && !c.isTest) return { id: c.id, channel: c.channel };
   }
   if (!booking.contactId) return null;
-  const [c] = await db
-    .select({ id: schema.conversation.id })
-    .from(schema.conversation)
-    .where(
-      scoped(
-        schema.conversation.organizationId,
-        organizationId,
-        and(
-          eq(schema.conversation.contactId, booking.contactId),
-          eq(schema.conversation.channel, "whatsapp"),
-          eq(schema.conversation.isTest, false)
-        )
-      )
-    )
-    .orderBy(desc(schema.conversation.lastMessageAt))
-    .limit(1);
-  return c?.id ?? null;
+  const id = await chatDeWhatsapp(organizationId, booking.contactId);
+  return id ? { id, channel: "whatsapp" } : null;
 }

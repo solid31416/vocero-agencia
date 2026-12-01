@@ -1,6 +1,5 @@
 import {
   CalendarDays,
-  Wallet,
   ChartColumn,
   Inbox,
   ListChecks,
@@ -48,13 +47,10 @@ export const SETTINGS_ITEM: NavItem = {
  */
 export function appNavGroups({
   agenda = false,
-  caja = false,
   role,
 }: {
   /** 015 — "Citas" solo existe si esta instancia encendió la agenda. */
   agenda?: boolean;
-  /** Barbería — "Caja" solo con la bandera CAJA. */
-  caja?: boolean;
   /** #86 — La guía de inicio solo para quien puede configurar. */
   role?: string | null;
 }): NavGroup[] {
@@ -65,7 +61,6 @@ export function appNavGroups({
     { href: "/inbox", label: "Bandeja", icon: Inbox, badge: true },
   ];
   if (agenda) trabajo.push({ href: "/bookings", label: "Citas", icon: CalendarDays });
-  if (caja) trabajo.push({ href: "/caja", label: "Caja", icon: Wallet });
   trabajo.push({ href: "/contacts", label: "Clientes", icon: Users });
 
   const agente: NavItem[] = [];

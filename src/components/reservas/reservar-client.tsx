@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { pesos } from "@/lib/caja";
+import { pesos } from "@/lib/pesos";
 import { etiquetaDia, porDia, unaPorHora, type HorarioPublico } from "@/lib/reservas";
 
 /**

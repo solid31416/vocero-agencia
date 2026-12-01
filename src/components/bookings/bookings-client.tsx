@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useEvents } from "@/components/use-events";
+import type { AvisoDto } from "@/lib/aviso-cita";
 import { Switch } from "@/components/ui/switch";
 import {
   LIST_DEFAULT_DAYS,
@@ -30,9 +31,11 @@ import { cn } from "@/lib/utils";
 import { AgendaList } from "./agenda-list";
 import { BlockDialog } from "./block-dialog";
 import { BookingDrawer, type ActResult } from "./booking-drawer";
+import { citasDelError } from "./citas-afectadas";
 import { coloresDeBarberos, type Booking, type ColoresBarbero } from "./booking-look";
 import { CalendarToolbar } from "./calendar-toolbar";
 import { MonthGrid } from "./month-grid";
+import { SinCerrar } from "./sin-cerrar";
 import { TimeGrid } from "./time-grid";
 import {
   NuevaCitaDialog,
@@ -114,6 +117,7 @@ export function BookingsClient({
   const [servicios, setServicios] = useState<ServicioOpcion[]>([]);
   const [barberoFiltro, setBarberoFiltro] = useState<string | null>(null);
   const [nuevaCita, setNuevaCita] = useState(false);
+  const [sinCerrar, setSinCerrar] = useState<Booking[]>([]);
   const seq = useRef(0);
 
   useEffect(() => {
@@ -189,9 +193,20 @@ export function BookingsClient({
     setLoaded({ key, bookings: data.bookings, truncated: Boolean(data.truncated) });
   }, []);
 
+  // Barbería — las pasadas que nadie cerró, estén o no en el rango visible.
+  const cargarSinCerrar = useCallback(async () => {
+    const res = await fetch("/api/bookings/sin-cerrar").catch(() => null);
+    if (!res?.ok) return;
+    const d = (await res.json().catch(() => null)) as { bookings: Booking[] } | null;
+    if (d) setSinCerrar(d.bookings);
+  }, []);
+  useEffect(() => {
+    void cargarSinCerrar();
+  }, [cargarSinCerrar]);
+
   const reload = useCallback(async () => {
-    if (rangeRef.current) await load(rangeRef.current);
-  }, [load]);
+    await Promise.all([rangeRef.current ? load(rangeRef.current) : null, cargarSinCerrar()]);
+  }, [load, cargarSinCerrar]);
 
   useEffect(() => {
     if (rangeKey) void load(rangeKey);
@@ -285,6 +300,13 @@ export function BookingsClient({
     }
   }
 
+  /** Abre una cita pasada sin cerrar: va a su día y quita el filtro que la esconda. */
+  function abrirSinCerrar(b: Booking) {
+    if (b.barbero && barberoFiltro && b.barbero.id !== barberoFiltro) setBarberoFiltro(null);
+    select(b);
+    reveal(b.date);
+  }
+
   function changeView(next: CalendarView) {
     if (next === "lista" && view !== "lista") {
       setListTo(addDaysISO(anchor, LIST_DEFAULT_DAYS - 1));
@@ -347,13 +369,16 @@ export function BookingsClient({
       body: JSON.stringify(body),
     }).catch(() => null);
     if (!res?.ok) {
-      const data = (await res?.json().catch(() => null)) as {
-        error?: { message?: string };
-      } | null;
-      return { ok: false, message: data?.error?.message ?? "No se pudo completar la acción" };
+      const data = (await res?.json().catch(() => null)) as Parameters<typeof citasDelError>[0];
+      return {
+        ok: false,
+        message: data?.error?.message ?? "No se pudo completar la acción",
+        citas: citasDelError(data),
+      };
     }
+    const hecho = (await res.json().catch(() => null)) as { aviso?: AvisoDto | null } | null;
     await reload();
-    return { ok: true };
+    return { ok: true, aviso: hecho?.aviso ?? null };
   }
 
   if (!view || !range || !today) {
@@ -440,6 +465,8 @@ export function BookingsClient({
             </div>
           )}
 
+          <SinCerrar citas={sinCerrar} onSelect={abrirSinCerrar} />
+
           <div className="flex min-h-0 flex-1 flex-col px-2 pb-2 sm:px-4 sm:pb-4">
             {view === "dia" || view === "semana" ? (
               <TimeGrid
@@ -487,6 +514,7 @@ export function BookingsClient({
           <BookingDrawer
             booking={selected}
             colores={colores}
+            barberos={barberos}
             timezone={timezone}
             today={today}
             nowMs={now ?? Date.now()}

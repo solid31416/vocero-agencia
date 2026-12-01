@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, MessageCircle, Star } from "lucide-react";
 import { cn, formatPhone } from "@/lib/utils";
-import { pesos } from "@/lib/caja";
+import { pesos } from "@/lib/pesos";
 import { haceTexto, ritmoTexto, type FiltroFrecuentes, type FrecuenteDto } from "@/lib/frecuentes";
 import { EstadoBadge } from "./ficha-visitas";
 
@@ -75,7 +75,7 @@ export function FrecuentesClient() {
         ) : datos.clientes.length === 0 ? (
           <p className="rounded-xl border bg-card p-6 text-center text-sm text-muted-foreground">
             {datos.totales.clientes === 0
-              ? "Aquí aparecen tus clientes cuando sus citas se marcan como realizadas (o se cobran en Caja)."
+              ? "Aquí aparecen tus clientes cuando sus citas se marcan como realizadas."
               : "Nadie en esta lista por ahora. 👌"}
           </p>
         ) : (
@@ -88,7 +88,7 @@ export function FrecuentesClient() {
                   <th className="px-3 py-2 font-medium">Última vez</th>
                   <th className="px-3 py-2 font-medium">Viene</th>
                   <th className="px-3 py-2 font-medium">Se corta con</th>
-                  <th className="px-3 py-2 text-right font-medium">Ha dejado</th>
+                  <th className="px-3 py-2 text-right font-medium">Ha dejado*</th>
                   <th className="px-3 py-2 font-medium">Estado</th>
                   <th className="px-3 py-2" />
                 </tr>
@@ -108,8 +108,7 @@ export function FrecuentesClient() {
                     <td className="px-3 py-2.5">{c.cadaDias === null ? "1ª visita" : ritmoTexto(c.cadaDias)}</td>
                     <td className="px-3 py-2.5">{c.barberoFavorito ?? "—"}</td>
                     <td className="px-3 py-2.5 text-right tabular-nums">
-                      {pesos(c.gastoCents)}
-                      {c.gastoEstimado && <span className="text-text-3">*</span>}
+                      {c.gastoCents === null ? "—" : pesos(c.gastoCents)}
                     </td>
                     <td className="px-3 py-2.5">
                       <EstadoBadge estado={c.estado} />
@@ -128,8 +127,10 @@ export function FrecuentesClient() {
             </table>
           </div>
         )}
-        {datos?.clientes.some((c) => c.gastoEstimado) && (
-          <p className="text-xs text-text-3">* Aproximado con el precio de lista: alguna de sus citas no se cobró en Caja.</p>
+        {datos && datos.clientes.length > 0 && (
+          <p className="text-xs text-text-3">
+            * Aproximado: suma el precio de lista de las visitas que tienen servicio. Las que no lo tienen no se cuentan.
+          </p>
         )}
       </div>
     </div>

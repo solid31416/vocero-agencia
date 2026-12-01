@@ -1,13 +1,14 @@
 import { z } from "zod";
 import { primerNombre } from "@/lib/recordatorios";
+import { wallClock } from "@/lib/time/calendar";
 
 /**
  * Barbería — «Vuelve por tu corte».
  *
  * A las N semanas de su ÚLTIMO corte, al cliente se le escribe solo para que
- * aparte su siguiente lugar. La cuenta se ancla a la última cita que ya pasó
- * (agendada o realizada, nunca cancelada ni de prueba): si vuelve a cortarse,
- * el ancla cambia sola y el aviso se rearma para el corte nuevo.
+ * aparte su siguiente lugar. La cuenta se ancla a su última cita marcada como
+ * realizada (una que nadie cerró no se sabe si fue corte): si vuelve a
+ * cortarse, el ancla cambia sola y el aviso se rearma para el corte nuevo.
  *
  * Nunca a quien ya tiene una cita por venir: ese ya regresó.
  *
@@ -29,6 +30,16 @@ export const MAX_VARIABLES = 4;
 export const GRACIA_DIAS = 7;
 
 const DIA_MS = 86_400_000;
+
+/** Nadie quiere publicidad de madrugada: solo sale entre estas horas del negocio. */
+export const DESDE_LAS = 10;
+export const HASTA_LAS = 20;
+
+/** ¿Es hora de escribirle a un cliente? De 10:00 a 19:59, en la zona del negocio. */
+export function esHoraDeEscribir(ahora: Date, zona: string): boolean {
+  const { minutes } = wallClock(ahora, zona);
+  return minutes >= DESDE_LAS * 60 && minutes < HASTA_LAS * 60;
+}
 
 export const TEXTO_POR_DEFECTO =
   "Hola {nombre} 💈 ya van {semanas} semanas de tu último corte{barbero}. ¿Te apartamos lugar? Contesta este mensaje y te damos horario.";

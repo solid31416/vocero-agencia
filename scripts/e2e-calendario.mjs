@@ -376,8 +376,12 @@ async function main() {
   ok("tocar la cita abre su panel", await until(async () => panel.isVisible(), 5000));
   const abrir = panel.getByRole("link", { name: "Abrir conversación" });
   ok("«Abrir conversación» lleva a su hilo", (await abrir.getAttribute("href")) === `/inbox?contact=${conv.contact.id}`, await abrir.getAttribute("href"));
-  for (const b of ["Reprogramar", "Realizada", "No asistió", "Cancelar cita"]) {
+  for (const b of ["Reprogramar", "Cancelar cita"]) {
     ok(`acción «${b}» presente`, (await panel.getByRole("button", { name: b }).count()) === 1);
+  }
+  // Barbería — cómo terminó solo se marca desde su hora.
+  for (const b of ["Realizada", "No asistió"]) {
+    ok(`«${b}» no sale antes de la hora`, (await panel.getByRole("button", { name: b }).count()) === 0);
   }
   ok("abrir el panel no pide disponibilidad", conteo.availability === antesDeAbrir, `peticiones=${conteo.availability - antesDeAbrir}`);
   await panel.getByRole("button", { name: "Reprogramar" }).click();
@@ -402,6 +406,8 @@ async function main() {
   const startNuevo = await hueco.getAttribute("data-start");
   const horaNueva = (await hueco.textContent())?.trim();
   await hueco.click();
+  // Barbería — elegir el horario no la mueve: se confirma.
+  await panel.getByRole("button", { name: "Mover cita" }).click();
   const movida = await until(async () => {
     const r = await api(`/api/bookings?from=${diaNuevo}&to=${diaNuevo}`);
     return (r.json?.bookings ?? []).some((b) => b.id === citas[0].id && b.scheduledAtUtc === startNuevo);

@@ -6,6 +6,7 @@ import { rate, type BotBlockDto } from "@/lib/analytics";
 import { resolvePeriod } from "@/server/analytics/period";
 import { botBlock } from "@/server/analytics/bot";
 import { BotSection } from "@/components/results/bot-section";
+import { CitasSection } from "@/components/results/citas-section";
 
 /**
  * 019 — Con la bandera AGENDA apagada no hay citas en Resultados (spec 019,
@@ -74,7 +75,7 @@ describe("botBlock y la bandera AGENDA", () => {
   });
 });
 
-describe("la sección del agente y la bandera AGENDA", () => {
+describe("las citas van en su propia sección", () => {
   const datos: BotBlockDto = {
     period: periodo.dto,
     conversations: 12,
@@ -87,21 +88,23 @@ describe("la sección del agente y la bandera AGENDA", () => {
     fichaCoverage: null,
     empty: false,
   };
-  const pintar = (agenda: boolean, data: BotBlockDto) =>
-    renderToStaticMarkup(
-      createElement(BotSection, { data, loading: false, error: null, agenda })
-    );
+  const pintar = (seccion: typeof BotSection | typeof CitasSection, data: BotBlockDto) =>
+    renderToStaticMarkup(createElement(seccion, { data, loading: false, error: null }));
 
-  it("apagada no habla de citas, aunque llegaran datos", () => {
-    const html = pintar(false, datos);
+  it("la del agente no habla de citas", () => {
+    const html = pintar(BotSection, datos);
     expect(html).not.toMatch(/cita/i);
     expect(html).not.toContain("Asistencia");
     expect(html).toContain("Contestó el agente");
   });
 
-  it("encendida enseña las citas del periodo", () => {
-    const html = pintar(true, datos);
-    expect(html).toContain("Citas del periodo");
+  it("la de citas las enseña, aunque no haya conversaciones", () => {
+    const html = pintar(CitasSection, { ...datos, conversations: 0 });
+    expect(html).toContain("No llegaron");
     expect(html).toContain("Asistencia");
+  });
+
+  it("sin citas lo dice", () => {
+    expect(pintar(CitasSection, { ...datos, sessions: null })).toContain("Ninguna cita");
   });
 });

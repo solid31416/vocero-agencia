@@ -33,14 +33,6 @@ describe("barra lateral agrupada", () => {
     expect(trabajo!.items[1]!.href).toBe("/bookings");
   });
 
-  it("CAJA pone la Caja en Trabajo, después de Citas", () => {
-    const [trabajo] = appNavGroups({ agenda: true, caja: true, role: "member" });
-    expect(trabajo!.items.map((i) => i.label)).toEqual(["Bandeja", "Citas", "Caja", "Clientes"]);
-    expect(trabajo!.items[2]!.href).toBe("/caja");
-    const [sin] = appNavGroups({ agenda: true, role: "member" });
-    expect(sin!.items.map((i) => i.href)).not.toContain("/caja");
-  });
-
   it("ni el Pipeline ni el Laboratorio van en el menú de la barbería", () => {
     const hrefs = appNavGroups({ agenda: true, role: "owner" })
       .flatMap((g) => g.items)

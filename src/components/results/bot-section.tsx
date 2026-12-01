@@ -6,35 +6,28 @@ import { Rate, Section, Subhead } from "./section";
 import { RateCard, StatCard } from "./stat-card";
 
 /**
- * 019 — El trabajo del agente: si contesta, qué tan rápido, cuándo pasa a un
- * humano y —con la agenda encendida— cómo salen las citas. Todo sobre las
- * conversaciones que empezaron en el periodo, sin las del Laboratorio.
+ * 019 — El trabajo del agente: si contesta, qué tan rápido y cuándo pasa a un
+ * humano. Todo sobre las conversaciones que empezaron en el periodo, sin las
+ * del Laboratorio. Barbería — las citas van en su propia sección.
  */
 export function BotSection({
   data,
   loading,
   error,
-  agenda,
 }: {
   data: BotBlockDto | null;
   loading: boolean;
   error: string | null;
-  /** 015 — Sin la bandera AGENDA no se habla de citas en ningún lado. */
-  agenda: boolean;
 }) {
   return (
     <Section
       id="agente"
       title="El agente"
-      hint={
-        agenda
-          ? "Si contesta, qué tan rápido, cuándo pasa a un humano y cómo salen las citas."
-          : "Si contesta, qué tan rápido y cuándo pasa la conversación a un humano."
-      }
+      hint="Si contesta, qué tan rápido y cuándo pasa la conversación a un humano."
       loading={loading}
       error={error}
       hasData={!!data}
-      empty={!!data?.empty}
+      empty={data?.conversations === 0}
       emptyText="Todavía no hay conversaciones en este periodo."
     >
       {data && (
@@ -65,31 +58,6 @@ export function BotSection({
               unit="conversaciones"
             />
           </div>
-
-          {agenda && data.sessions && (
-            <div>
-              <Subhead>Citas del periodo</Subhead>
-              {data.sessions.booked === 0 ? (
-                <p className="text-sm text-text-3">Ninguna cita cae en este periodo.</p>
-              ) : (
-                <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-5">
-                  <StatCard
-                    label="Citas"
-                    value={String(data.sessions.booked)}
-                    hint={pendientes(data.sessions)}
-                  />
-                  <StatCard label="Realizadas" value={String(data.sessions.done)} />
-                  <StatCard label="No llegaron" value={String(data.sessions.noShow)} />
-                  <StatCard label="Canceladas" value={String(data.sessions.cancelled)} />
-                  <RateCard
-                    label="Asistencia"
-                    rate={data.sessions.showRate}
-                    unit="con desenlace"
-                  />
-                </div>
-              )}
-            </div>
-          )}
 
           <div className="grid gap-6 lg:grid-cols-2">
             <div>
@@ -127,13 +95,6 @@ export function BotSection({
       )}
     </Section>
   );
-}
-
-/** Las citas del periodo que todavía no tienen desenlace (siguen agendadas). */
-function pendientes(s: NonNullable<BotBlockDto["sessions"]>): string | undefined {
-  const n = s.booked - s.done - s.noShow - s.cancelled;
-  if (n <= 0) return undefined;
-  return n === 1 ? "1 sin desenlace todavía" : `${n} sin desenlace todavía`;
 }
 
 /** Segundos en algo que se lee de un vistazo. */

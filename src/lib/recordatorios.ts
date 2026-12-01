@@ -100,6 +100,28 @@ export function notaDeRespuesta(accion: AccionCita, cuando: string): string {
   return `${que} por WhatsApp (${cuando}).`;
 }
 
+/**
+ * Barbería — el botón viejo: el recordatorio hablaba de una hora y la cita ya
+ * cambió, se cerró o pasó. Devuelve qué contestarle (sin tocar la cita), o
+ * null si el botón todavía vale.
+ */
+export function respuestaDeBotonViejo(
+  cita: { status: string; scheduledAt: Date },
+  citaEn: Date,
+  ahora: Date
+): string | null {
+  if (cita.status === "cancelada") {
+    return "Esa cita ya estaba cancelada. Si quieres agendar otra, escríbenos por aquí.";
+  }
+  if (cita.status !== "agendada" || cita.scheduledAt.getTime() <= ahora.getTime()) {
+    return "Esa cita ya no está activa. Si quieres agendar otra, escríbenos por aquí.";
+  }
+  if (cita.scheduledAt.getTime() !== citaEn.getTime()) {
+    return "Ese recordatorio era de otro horario. Tu cita ahora es el {fecha} a las {hora}{barbero}. Si quieres cambiarla o cancelarla, escríbenos por aquí.";
+  }
+  return null;
+}
+
 export type EnvioDto = {
   id: string;
   contacto: string;

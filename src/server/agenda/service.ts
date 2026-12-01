@@ -1,4 +1,4 @@
-import { and, asc, eq, gte, inArray } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, lt } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
 import { newId } from "@/lib/db/ids";
 import { scoped } from "@/lib/db/tenant";
@@ -18,7 +18,7 @@ import {
   notasConPersona,
   personaDeNotas,
 } from "@/server/barberia/para-quien";
-import { notasDeCancelada } from "@/server/barberia/cancelacion";
+import { notasDeCancelada, notasDeReabierta } from "@/server/barberia/cancelacion";
 import {
   clearOffers,
   findOffered,
@@ -62,6 +62,7 @@ export type BookingErrorCode =
   | "which_booking"
   | "booking_changed"
   | "offer_not_seen"
+  | "affects_bookings"
   | "not_found"
   | "invalid";
 
@@ -73,7 +74,7 @@ export class BookingError extends Error {
    * es lo que sí se había ofrecido.
    */
   slots: OfferedSlot[];
-  /** Barbería — las citas que ya tiene: `already_booked`, `which_booking` y `booking_changed`. */
+  /** Barbería — las citas que ya tiene: `already_booked`, `which_booking`, `booking_changed` y `affects_bookings`. */
   bookings: CitaPorVenir[];
 
   constructor(
@@ -96,6 +97,8 @@ export type CitaPorVenir = {
   label: string;
   /** `null`: la del propio cliente. */
   paraQuien: string | null;
+  /** De quién es. Solo para el equipo (`affects_bookings`), nunca para el agente. */
+  cliente?: string;
 };
 
 type BookingRow = typeof schema.booking.$inferSelect;
@@ -135,6 +138,8 @@ export async function createSessionBooking(input: {
   servicioId?: string | null;
   /** Barbería — para quién es, si lo dijo el agente (ver `para-quien.ts`). */
   paraQuien?: string | null;
+  /** Barbería — la agenda el equipo desde la pantalla (ver `desdeCuando`). */
+  delPersonal?: boolean;
   now?: Date;
 }): Promise<BookingResult> {
   const db = getDb();
@@ -240,6 +245,7 @@ export async function createSessionBooking(input: {
     now: input.now,
     settings,
     barberoId,
+    delPersonal: input.delPersonal,
   });
   if (!slot) {
     throw new BookingError(
@@ -344,9 +350,21 @@ export async function createBlock(input: {
   notes?: string | null;
   /** Barbería — bloquea solo a este barbero; null ⇒ a toda la barbería. */
   barberoId?: string | null;
+  /**
+   * Barbería — false ⇒ si hay citas en ese horario no bloquea y las devuelve
+   * (`affects_bookings`). Nunca las mueve ni las cancela.
+   */
+  aunqueHayaCitas?: boolean;
 }): Promise<BookingRow> {
   if (Number.isNaN(Date.parse(input.startUtc))) {
     throw new BookingError("invalid", "Instante inválido");
+  }
+  if (input.aunqueHayaCitas === false) {
+    await avisarSiHayCitas(input.organizationId, {
+      inicio: new Date(input.startUtc),
+      minutos: input.durationMinutes,
+      barberoId: input.barberoId ?? null,
+    });
   }
   const db = getDb();
   try {
@@ -370,12 +388,139 @@ export async function createBlock(input: {
     });
     return block;
   } catch (err) {
-    if (isUniqueViolation(err)) {
-      throw new BookingError("slot_taken", "Ese horario ya está ocupado");
-    }
+    if (isUniqueViolation(err)) throw new BookingError("slot_taken", MISMA_HORA);
     throw err;
   }
 }
+
+/** El candado de la base: una sola cosa por barbero a una misma hora exacta. */
+const MISMA_HORA =
+  "Justo a esa hora empieza otra cita o bloqueo de esa agenda. Muévelo primero o elige otra hora de inicio.";
+
+/** Cuánto antes pudo empezar algo que todavía ocupa el horario (un bloqueo dura hasta 10 h). */
+const ANTES_MS = 24 * 3_600_000;
+
+type Tramo = {
+  inicio: Date;
+  minutos: number;
+  /** null ⇒ toda la barbería: choca con cualquiera. */
+  barberoId: string | null;
+  /** La propia cita o el propio bloqueo no choca consigo mismo. */
+  exceptoId?: string;
+};
+
+/** Barbería — lo real que ocupa agenda y se traslapa con un tramo, por hora. */
+async function enElMismoTramo(organizationId: string, tramo: Tramo): Promise<BookingRow[]> {
+  const desde = tramo.inicio.getTime();
+  const hasta = desde + tramo.minutos * 60_000;
+  const filas = await getDb()
+    .select()
+    .from(schema.booking)
+    .where(
+      scoped(
+        schema.booking.organizationId,
+        organizationId,
+        and(
+          inArray(schema.booking.status, ["agendada", "realizada"]),
+          eq(schema.booking.isTest, false),
+          gte(schema.booking.scheduledAt, new Date(desde - ANTES_MS)),
+          lt(schema.booking.scheduledAt, new Date(hasta))
+        )
+      )
+    )
+    .orderBy(asc(schema.booking.scheduledAt));
+  return filas.filter(
+    (f) =>
+      f.id !== tramo.exceptoId &&
+      f.scheduledAt.getTime() + f.durationMinutes * 60_000 > desde &&
+      (tramo.barberoId === null || f.barberoId === null || f.barberoId === tramo.barberoId)
+  );
+}
+
+/** Antes de bloquear: si hay citas agendadas ahí, se dice cuáles y no se guarda. */
+async function avisarSiHayCitas(organizationId: string, tramo: Tramo): Promise<void> {
+  const citas = (await enElMismoTramo(organizationId, tramo)).filter(
+    (f) => f.kind === "session" && f.status === "agendada"
+  );
+  if (citas.length === 0) return;
+  const dichas = await describeCitas(organizationId, citas, await getSettings(organizationId));
+  const ids = [...new Set(citas.flatMap((c) => (c.contactId ? [c.contactId] : [])))];
+  const nombres = new Map<string, string>(
+    ids.length === 0
+      ? []
+      : (
+          await getDb()
+            .select({ id: schema.contact.id, name: schema.contact.name })
+            .from(schema.contact)
+            .where(scoped(schema.contact.organizationId, organizationId, inArray(schema.contact.id, ids)))
+        ).map((c) => [c.id, c.name] as const)
+  );
+  throw new BookingError(
+    "affects_bookings",
+    citas.length === 1
+      ? "Hay una cita en ese horario. El bloqueo no la mueve ni la cancela."
+      : `Hay ${citas.length} citas en ese horario. El bloqueo no las mueve ni las cancela.`,
+    [],
+    dichas.map((d, i) => ({ ...d, cliente: nombres.get(citas[i]?.contactId ?? "") || "Sin cliente" }))
+  );
+}
+
+/**
+ * Barbería — un bloqueo se mueve a cualquier hora: no es un turno. Conserva su
+ * duración y de quién es (null sigue siendo toda la barbería).
+ */
+async function moverBloqueo(
+  bloqueo: BookingRow,
+  input: { startUtc: string; aunqueHayaCitas?: boolean },
+  settings: CalendarSettings
+): Promise<BookingResult> {
+  const inicio = new Date(input.startUtc);
+  if (Number.isNaN(inicio.getTime())) throw new BookingError("invalid", "Instante inválido");
+  if (input.aunqueHayaCitas === false) {
+    await avisarSiHayCitas(bloqueo.organizationId, {
+      inicio,
+      minutos: bloqueo.durationMinutes,
+      barberoId: bloqueo.barberoId,
+      exceptoId: bloqueo.id,
+    });
+  }
+  const next = await moverFila(bloqueo, { scheduledAt: inicio }, MISMA_HORA);
+  publish(bloqueo.organizationId, { type: "booking.updated", data: { bookingId: next.id } });
+  return {
+    booking: next,
+    meetingLink: next.meetingLink,
+    linkPending: next.linkPending,
+    label: labelInTz(inicio.toISOString(), settings.timezone),
+  };
+}
+
+/** Cambia la hora (y el barbero) solo si sigue agendada al guardar. */
+async function moverFila(
+  fila: BookingRow,
+  cambios: { scheduledAt: Date; barberoId?: string | null },
+  siChoca: string
+): Promise<BookingRow> {
+  try {
+    const [next] = await getDb()
+      .update(schema.booking)
+      .set({ ...cambios, updatedAt: new Date() })
+      .where(
+        scoped(
+          schema.booking.organizationId,
+          fila.organizationId,
+          and(eq(schema.booking.id, fila.id), eq(schema.booking.status, "agendada"))
+        )
+      )
+      .returning();
+    if (!next) throw new BookingError("booking_changed", CAMBIO);
+    return next;
+  } catch (err) {
+    if (isUniqueViolation(err)) throw new BookingError("slot_taken", siChoca);
+    throw err;
+  }
+}
+
+const CAMBIO = "Esta cita cambió mientras la tenías abierta. Revísala y vuelve a intentarlo.";
 
 export async function rescheduleBooking(input: {
   organizationId: string;
@@ -386,44 +531,43 @@ export async function rescheduleBooking(input: {
    * null ⇒ con cualquiera que esté libre.
    */
   barberoId?: string | null;
+  /** Barbería — la mueve el equipo desde la pantalla (ver `desdeCuando`). */
+  delPersonal?: boolean;
+  /** Barbería — solo bloqueos: igual que en `createBlock`. */
+  aunqueHayaCitas?: boolean;
   now?: Date;
 }): Promise<BookingResult> {
-  const db = getDb();
   const booking = await getOwnBooking(input.organizationId, input.bookingId);
   if (booking.status === "cancelada") {
     throw new BookingError("invalid", "La cita está cancelada");
   }
+  if (booking.status !== "agendada") {
+    throw new BookingError("invalid", "Esta cita ya se cerró. Deshazlo primero para moverla.");
+  }
 
   const settings = await getSettings(input.organizationId);
+  if (booking.kind === "block") return moverBloqueo(booking, input, settings);
+
   // excludeBookingId: la propia cita no debe bloquearse a sí misma.
   const slot = await findSlot(input.organizationId, input.startUtc, {
     excludeBookingId: booking.id,
     now: input.now,
     settings,
     barberoId: input.barberoId !== undefined ? input.barberoId : booking.barberoId,
+    delPersonal: input.delPersonal,
   });
   if (!slot) {
     throw new BookingError("slot_taken", "Ese horario ya no está disponible");
   }
 
-  let next: BookingRow;
-  try {
-    const updated = await db
-      .update(schema.booking)
-      .set({
-        scheduledAt: new Date(slot.startUtc),
-        barberoId: slot.agenda ? slot.agenda.id : booking.barberoId,
-        updatedAt: new Date(),
-      })
-      .where(eq(schema.booking.id, booking.id))
-      .returning();
-    next = updated[0]!;
-  } catch (err) {
-    if (isUniqueViolation(err)) {
-      throw new BookingError("slot_taken", "Ese horario acaba de ocuparse");
-    }
-    throw err;
-  }
+  const next = await moverFila(
+    booking,
+    {
+      scheduledAt: new Date(slot.startUtc),
+      barberoId: slot.agenda ? slot.agenda.id : booking.barberoId,
+    },
+    "Ese horario acaba de ocuparse"
+  );
 
   // Mover la reunión en el proveedor conserva el enlace: es la MISMA reunión,
   // en otra hora. Un fallo aquí no deshace nada — el enlace anterior sigue
@@ -724,20 +868,49 @@ async function describeCitas(
   }));
 }
 
-/** Idempotente: cancelar una cita ya cancelada no falla ni cambia nada. */
+/**
+ * Cancela una cita (o quita un bloqueo) que siga agendada. Idempotente: si ya
+ * estaba cancelada no cambia nada y devuelve null.
+ *
+ * Barbería — una cita cerrada (realizada o no asistió) no se cancela. Con
+ * `siSigueA` (el botón de un recordatorio) tampoco si la movieron o ya empezó.
+ * Todo se comprueba en el UPDATE.
+ */
 export async function cancelBooking(input: {
   organizationId: string;
   bookingId: string;
-}): Promise<void> {
-  const db = getDb();
+  siSigueA?: Date;
+  now?: Date;
+}): Promise<BookingRow | null> {
   const booking = await getOwnBooking(input.organizationId, input.bookingId);
-  if (booking.status === "cancelada") return;
+  if (booking.status === "cancelada") return null;
 
-  await db
+  const [cancelada] = await getDb()
     .update(schema.booking)
     .set({ status: "cancelada", updatedAt: new Date() })
-    .where(eq(schema.booking.id, booking.id));
-  await despuesDeCancelar(booking);
+    .where(
+      scoped(
+        schema.booking.organizationId,
+        input.organizationId,
+        and(
+          eq(schema.booking.id, booking.id),
+          eq(schema.booking.status, "agendada"),
+          input.siSigueA ? eq(schema.booking.scheduledAt, input.siSigueA) : undefined,
+          input.siSigueA
+            ? gte(schema.booking.scheduledAt, input.now ?? new Date())
+            : undefined
+        )
+      )
+    )
+    .returning();
+  if (!cancelada) {
+    if (booking.status !== "agendada") {
+      throw new BookingError("invalid", "Esta cita ya se cerró. Deshazlo primero para cancelarla.");
+    }
+    throw new BookingError("booking_changed", CAMBIO);
+  }
+  await despuesDeCancelar(cancelada);
+  return cancelada;
 }
 
 async function despuesDeCancelar(booking: BookingRow): Promise<void> {
@@ -752,29 +925,114 @@ async function despuesDeCancelar(booking: BookingRow): Promise<void> {
   });
 }
 
+/** Cierra una cita: vino o no vino. Solo desde su hora y si sigue agendada. */
 export async function markBookingStatus(input: {
   organizationId: string;
   bookingId: string;
   status: "realizada" | "no_show";
+  now?: Date;
 }): Promise<void> {
-  const db = getDb();
   const booking = await getOwnBooking(input.organizationId, input.bookingId);
-  try {
-    await db
-      .update(schema.booking)
-      .set({ status: input.status, updatedAt: new Date() })
-      .where(eq(schema.booking.id, booking.id));
-  } catch (err) {
-    // Reactivar a `realizada` un instante que otra cita ya ocupa.
-    if (isUniqueViolation(err)) {
-      throw new BookingError("slot_taken", "Ese horario ya está ocupado");
-    }
-    throw err;
+  if (booking.kind !== "session") {
+    throw new BookingError("invalid", "Un bloqueo no se marca: se mueve o se quita");
   }
+  if (booking.status === input.status) return;
+  if (booking.status !== "agendada") {
+    throw new BookingError("invalid", "Esta cita ya se cerró. Deshazlo primero para cambiarla.");
+  }
+  const now = input.now ?? new Date();
+  if (booking.scheduledAt.getTime() > now.getTime()) {
+    throw new BookingError("invalid", "Todavía no es la hora de esta cita");
+  }
+
+  const [cerrada] = await getDb()
+    .update(schema.booking)
+    .set({ status: input.status, updatedAt: new Date() })
+    .where(
+      scoped(
+        schema.booking.organizationId,
+        input.organizationId,
+        and(
+          eq(schema.booking.id, booking.id),
+          eq(schema.booking.status, "agendada"),
+          eq(schema.booking.scheduledAt, booking.scheduledAt)
+        )
+      )
+    )
+    .returning();
+  if (!cerrada) throw new BookingError("booking_changed", CAMBIO);
   publish(input.organizationId, {
     type: "booking.updated",
     data: { bookingId: booking.id },
   });
+}
+
+/**
+ * Barbería — «Deshacer»: una cita realizada, marcada como que no asistió o
+ * cancelada vuelve a quedar agendada, a la misma hora y con el mismo barbero.
+ * Solo si ese horario sigue libre: cancelar y «no asistió» lo habían soltado.
+ */
+export async function reopenBooking(input: {
+  organizationId: string;
+  bookingId: string;
+  now?: Date;
+}): Promise<void> {
+  const { organizationId } = input;
+  const booking = await getOwnBooking(organizationId, input.bookingId);
+  if (booking.kind !== "session") {
+    throw new BookingError("invalid", "Ese bloqueo ya se quitó: crea otro");
+  }
+  if (booking.status === "agendada") return;
+
+  const porVenir = booking.scheduledAt.getTime() > (input.now ?? new Date()).getTime();
+  // Las de prueba no ocupan la agenda real.
+  if (!booking.isTest) {
+    if (porVenir && booking.barberoId) {
+      const suyo = (await listBarberos(organizationId)).find((b) => b.id === booking.barberoId);
+      if (!suyo?.active) {
+        throw new BookingError("invalid", "Ese barbero ya no está activo. Crea una cita nueva con otro.");
+      }
+    }
+    const ocupado = await enElMismoTramo(organizationId, {
+      inicio: booking.scheduledAt,
+      minutos: booking.durationMinutes,
+      barberoId: booking.barberoId,
+      exceptoId: booking.id,
+    });
+    if (ocupado.length > 0) throw new BookingError("slot_taken", "Ese horario ya se ocupó");
+  }
+
+  // Al cancelar se borró la reunión del proveedor: su enlace ya no sirve.
+  const sinReunion = booking.status === "cancelada";
+  let reabierta: BookingRow | undefined;
+  try {
+    [reabierta] = await getDb()
+      .update(schema.booking)
+      .set({
+        status: "agendada",
+        notes: notasDeReabierta(booking.notes),
+        ...(sinReunion ? { externalRef: null, meetingLink: null, linkPending: false } : {}),
+        updatedAt: new Date(),
+      })
+      .where(
+        scoped(
+          schema.booking.organizationId,
+          organizationId,
+          and(eq(schema.booking.id, booking.id), eq(schema.booking.status, booking.status))
+        )
+      )
+      .returning();
+  } catch (err) {
+    if (isUniqueViolation(err)) throw new BookingError("slot_taken", "Ese horario ya se ocupó");
+    throw err;
+  }
+  if (!reabierta) throw new BookingError("booking_changed", CAMBIO);
+
+  if (sinReunion && porVenir) {
+    const nombre = booking.contactId ? await getContactName(organizationId, booking.contactId) : "";
+    await deliverMeeting(reabierta, await getSettings(organizationId), nombre);
+  }
+  publish(organizationId, { type: "booking.updated", data: { bookingId: booking.id } });
 }
 
 /**

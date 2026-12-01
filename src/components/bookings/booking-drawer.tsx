@@ -2,7 +2,8 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { CalendarClock, MessageSquareText, Sparkles, Video, X } from "lucide-react";
+import { CalendarClock, MessageSquareText, Sparkles, Undo2, Video, X } from "lucide-react";
+import type { AvisoDto } from "@/lib/aviso-cita";
 import { addDaysISO } from "@/lib/time/slots";
 import {
   bookingSegments,
@@ -24,6 +25,8 @@ import {
   type Booking,
   type ColoresBarbero,
 } from "./booking-look";
+import type { CitaAfectada } from "./citas-afectadas";
+import { AvisarCliente, MoverBloqueo, MoverCita } from "./mover";
 
 /**
  * 215 — La cita, abierta, sin salir del calendario. Tiene TODO lo que tenía la
@@ -32,11 +35,38 @@ import {
  * con ella.
  */
 
-export type ActResult = { ok: true } | { ok: false; message: string };
+export type ActResult =
+  /** `aviso`: cómo le fue al mensaje para el cliente; null si no se pidió. */
+  | { ok: true; aviso: AvisoDto | null }
+  /** `citas`: las que caen en un bloqueo; hay que confirmarlo. */
+  | { ok: false; message: string; citas: CitaAfectada[] | null };
+
+/** Barbería — lo que se pregunta antes de hacerlo. */
+type Accion = "realizada" | "no_show" | "cancel" | "reopen";
+
+function pregunta(accion: Accion, isSession: boolean): { texto: string; si: string } {
+  switch (accion) {
+    case "realizada":
+      return { texto: "¿La cita se hizo? Contará como una visita del cliente.", si: "Sí, realizada" };
+    case "no_show":
+      return { texto: "¿El cliente no llegó? Su horario quedará libre.", si: "Sí, no asistió" };
+    case "reopen":
+      return {
+        texto:
+          "¿Dejarla agendada otra vez? Solo se puede si su horario sigue libre. No se le avisa al cliente.",
+        si: "Sí, dejarla agendada",
+      };
+    case "cancel":
+      return isSession
+        ? { texto: "¿Cancelar esta cita? Su horario quedará libre.", si: "Sí, cancelar cita" }
+        : { texto: "¿Quitar este bloqueo? Ese tiempo se volverá a ofrecer.", si: "Sí, quitar bloqueo" };
+  }
+}
 
 export function BookingDrawer({
   booking: b,
   colores,
+  barberos,
   timezone,
   today,
   nowMs,
@@ -46,6 +76,8 @@ export function BookingDrawer({
 }: {
   booking: Booking;
   colores: ColoresBarbero;
+  /** Barbería — a quién se le puede pasar la cita. */
+  barberos: { id: string; name: string; active: boolean }[];
   timezone: string;
   today: string;
   nowMs: number;
@@ -58,12 +90,19 @@ export function BookingDrawer({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [rescheduling, setRescheduling] = useState(false);
+  const [confirmando, setConfirmando] = useState<Accion | null>(null);
+  const [avisar, setAvisar] = useState<boolean | null>(null);
+  const [aviso, setAviso] = useState<AvisoDto | null>(null);
 
   // Otra cita, otro panel: ni el error ni el selector de horarios se heredan.
   useEffect(() => {
     setError(null);
     setRescheduling(false);
+    setAviso(null);
   }, [b.id]);
+
+  // Si la cita cambió, lo que se estaba preguntando ya no aplica.
+  useEffect(() => setConfirmando(null), [b.id, b.status, b.scheduledAtUtc]);
 
   // Escape cierra: el mismo gesto que el cajón del Pipeline.
   useEffect(() => {
@@ -74,13 +113,35 @@ export function BookingDrawer({
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
-  async function run(body: Record<string, unknown>): Promise<boolean> {
+  async function run(body: Record<string, unknown>): Promise<ActResult> {
     setBusy(true);
     setError(null);
+    setAviso(null);
     const result = await onAct(body);
     setBusy(false);
-    if (!result.ok) setError(result.message);
-    return result.ok;
+    if (result.ok) setAviso(result.aviso);
+    // Las citas de un bloqueo se enseñan en su formulario, no como error.
+    else if (!result.citas) setError(result.message);
+    return result;
+  }
+
+  function preguntar(accion: Accion) {
+    setError(null);
+    setAviso(null);
+    setRescheduling(false);
+    setAvisar(null);
+    setConfirmando(accion);
+  }
+
+  async function confirmar(accion: Accion) {
+    await run(
+      accion === "cancel"
+        ? { action: "cancel", avisar: avisable && avisar === true }
+        : accion === "reopen"
+          ? { action: "reopen" }
+          : { action: "status", status: accion }
+    );
+    setConfirmando(null);
   }
 
   const segments = bookingSegments(b.scheduledAtUtc, b.durationMinutes, timezone);
@@ -88,6 +149,9 @@ export function BookingDrawer({
   const last = segments[segments.length - 1];
   const isSession = b.kind === "session";
   const active = b.status === "agendada";
+  const yaEmpezo = Date.parse(b.scheduledAtUtc) <= nowMs;
+  // Cancelar una cita que ya pasó no se le avisa a nadie.
+  const avisable = isSession && !b.isTest && b.contact !== null && !yaEmpezo;
   const endMs = Date.parse(b.scheduledAtUtc) + b.durationMinutes * 60_000;
   const tone = bookingTone(b);
 
@@ -244,20 +308,60 @@ export function BookingDrawer({
             </section>
           )}
 
-          {rescheduling && (
-            <SlotPicker
+          {rescheduling && active && isSession && (
+            <MoverCita
+              key={b.id}
+              booking={b}
+              barberos={barberos}
               today={today}
               busy={busy}
-              // Barbería: se mueve dentro de la agenda del mismo barbero.
-              barberoId={b.barbero?.id ?? null}
               onCancel={() => setRescheduling(false)}
-              onPick={async ({ startUtc }) => {
-                if (await run({ action: "reschedule", startUtc })) {
+              onMover={async (startUtc, barberoId, conAviso) => {
+                const r = await run({
+                  action: "reschedule",
+                  startUtc,
+                  ...(barberoId ? { barberoId } : {}),
+                  avisar: conAviso,
+                });
+                if (r.ok) {
                   setRescheduling(false);
                   onRescheduled(startUtc);
                 }
+                return r;
               }}
             />
+          )}
+
+          {rescheduling && active && !isSession && (
+            <MoverBloqueo
+              key={b.id}
+              booking={b}
+              timezone={timezone}
+              busy={busy}
+              onCancel={() => setRescheduling(false)}
+              onMover={async (startUtc, aunqueHayaCitas) => {
+                const r = await run({ action: "reschedule", startUtc, aunqueHayaCitas });
+                if (r.ok) {
+                  setRescheduling(false);
+                  onRescheduled(startUtc);
+                }
+                return r;
+              }}
+            />
+          )}
+
+          {aviso && (
+            <p
+              role="status"
+              className={cn(
+                "mx-4 mt-4 rounded-sm px-3 py-2 text-sm",
+                aviso.enviado ? "bg-success-tint text-success-text" : "bg-warning-tint text-warning-text"
+              )}
+            >
+              {aviso.enviado
+                ? "El cambio se guardó y se mandó el aviso por WhatsApp."
+                : `El cambio se guardó. ${aviso.motivo ?? ""}`}
+            </p>
           )}
 
           {error && (
@@ -267,7 +371,38 @@ export function BookingDrawer({
           )}
         </div>
 
-        {active && (
+        {confirmando && (
+          <footer className="space-y-3 border-t p-4" role="group" aria-label="Confirmar">
+            <p className="text-sm">{pregunta(confirmando, isSession).texto}</p>
+            {confirmando === "cancel" && avisable && (
+              <AvisarCliente bookingId={b.id} valor={avisar} onChange={setAvisar} />
+            )}
+            <div className="flex flex-wrap gap-2">
+              <Button
+                size="sm"
+                variant={confirmando === "cancel" ? "destructive" : "default"}
+                disabled={busy || (confirmando === "cancel" && avisable && avisar === null)}
+                onClick={() => void confirmar(confirmando)}
+              >
+                {pregunta(confirmando, isSession).si}
+              </Button>
+              <Button size="sm" variant="ghost" disabled={busy} onClick={() => setConfirmando(null)}>
+                No
+              </Button>
+            </div>
+          </footer>
+        )}
+
+        {/* Barbería: un toque equivocado se puede deshacer. */}
+        {!confirmando && !active && isSession && (
+          <footer className="border-t p-4">
+            <Button size="sm" variant="secondary" disabled={busy} onClick={() => preguntar("reopen")}>
+              <Undo2 className="h-3.5 w-3.5" /> Deshacer
+            </Button>
+          </footer>
+        )}
+
+        {!confirmando && active && (
           <footer className="flex flex-wrap gap-2 border-t p-4">
             <Button
               size="sm"
@@ -278,14 +413,14 @@ export function BookingDrawer({
               <CalendarClock className="h-3.5 w-3.5" /> Reprogramar
             </Button>
             {/* Un bloqueo no se "realiza" ni tiene quien falte: solo se mueve
-                o se quita. */}
-            {isSession && (
+                o se quita. Y una cita se cierra desde su hora, no antes. */}
+            {isSession && yaEmpezo && (
               <>
                 <Button
                   size="sm"
                   variant="secondary"
                   disabled={busy}
-                  onClick={() => void run({ action: "status", status: "realizada" })}
+                  onClick={() => preguntar("realizada")}
                 >
                   Realizada
                 </Button>
@@ -293,7 +428,7 @@ export function BookingDrawer({
                   size="sm"
                   variant="secondary"
                   disabled={busy}
-                  onClick={() => void run({ action: "status", status: "no_show" })}
+                  onClick={() => preguntar("no_show")}
                 >
                   No asistió
                 </Button>
@@ -304,7 +439,7 @@ export function BookingDrawer({
               variant="ghost"
               disabled={busy}
               className="text-danger-text"
-              onClick={() => void run({ action: "cancel" })}
+              onClick={() => preguntar("cancel")}
             >
               {isSession ? "Cancelar cita" : "Quitar bloqueo"}
             </Button>

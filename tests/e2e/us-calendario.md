@@ -42,12 +42,12 @@ bandera `AGENDA` decide qué mitad corre.
    negocio; Día, Mes (cuadrícula con «Ver el día N») y Lista (`desde`/`hasta`)
    cambian la URL.
 4. Tocar la cita abre su panel con «Abrir conversación» (→
-   `/inbox?contact=…`), «Reprogramar», «Realizada», «No asistió» y «Cancelar
-   cita». Abrirlo NO pide disponibilidad.
+   `/inbox?contact=…`), «Reprogramar» y «Cancelar cita»; «Realizada» y «No
+   asistió» salen desde su hora. Abrirlo NO pide disponibilidad.
 5. **Fallo 2** (antes, 12 huecos): «Reprogramar» pide la disponibilidad una
    sola vez y ofrece los huecos de toda la ventana por día (≥ 5 días, > 12
-   huecos). Elegir uno mueve la cita, el panel dice la hora nueva y el
-   calendario muestra ese día. Escape cierra el panel.
+   huecos). Elegir uno y confirmar con «Mover cita» la mueve, el panel dice
+   la hora nueva y el calendario muestra ese día. Escape cierra el panel.
 6. **Fallo 1** (antes, la hora del navegador): tocar el hueco vacío de las
    15:10 abre «Bloquear horario» con ese día y las 15:00; al confirmar, el
    bloqueo queda a las 15:00 de Ciudad de México (21:00 UTC), no a las 15:00

@@ -1,5 +1,5 @@
-import { desc, eq, sql } from "drizzle-orm";
-import { jsonb, pgTable, text, timestamp } from "drizzle-orm/pg-core";
+import { and, desc, eq, inArray, lt, lte, sql } from "drizzle-orm";
+import { integer, jsonb, pgTable, text, timestamp } from "drizzle-orm/pg-core";
 import { customAlphabet } from "nanoid";
 import { getDb } from "@/lib/db";
 import { scoped } from "@/lib/db/tenant";
@@ -9,6 +9,7 @@ import {
   type ConfigVuelve,
   type EnvioVuelveDto,
 } from "@/lib/vuelve";
+import type { ResultadoAviso } from "@/server/barberia/avisos";
 
 /**
  * Barbería — lo que guarda «Vuelve por tu corte».
@@ -19,7 +20,14 @@ import {
  * `agencia_vuelve_envio` es a la vez la bitácora y el candado: un aviso es
  * (cliente, su último corte) y el UNIQUE impide mandarlo dos veces. Si se
  * vuelve a cortar, el corte es otro y el aviso se rearma.
+ *
+ * `reintentar_en` solo se llena cuando es seguro que el aviso no salió.
+ * Vacío (también en los de antes) significa que no se repite.
  */
+
+/** Intentos por aviso en total: uno al día, dentro de los 7 días de gracia. */
+export const MAX_INTENTOS = 7;
+const ESPERA_MS = 24 * 60 * 60_000;
 
 export const vuelveConfig = pgTable("agencia_vuelve_config", {
   organizationId: text("organization_id").primaryKey(),
@@ -35,6 +43,8 @@ export const vuelveEnvio = pgTable("agencia_vuelve_envio", {
   estado: text("estado", { enum: ["enviando", "enviado", "omitido", "fallido"] }).notNull(),
   detalle: text("detalle"),
   contacto: text("contacto"),
+  intentos: integer("intentos").notNull().default(1),
+  reintentarEn: timestamp("reintentar_en"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
@@ -73,6 +83,10 @@ async function crear(): Promise<void> {
   await db.execute(
     sql`CREATE INDEX IF NOT EXISTS agencia_vuelve_envio_org_idx ON agencia_vuelve_envio (organization_id, created_at)`
   );
+  await db.execute(
+    sql`ALTER TABLE agencia_vuelve_envio ADD COLUMN IF NOT EXISTS intentos integer NOT NULL DEFAULT 1`
+  );
+  await db.execute(sql`ALTER TABLE agencia_vuelve_envio ADD COLUMN IF NOT EXISTS reintentar_en timestamp`);
 }
 
 export async function leerConfig(organizationId: string): Promise<ConfigVuelve> {
@@ -108,32 +122,60 @@ export async function configsActivas(): Promise<{ organizationId: string; config
 
 /**
  * Aparta el aviso de (cliente, corte). Devuelve el id si este proceso lo ganó,
- * o null si ya existía (mandado, omitido o en curso): así nunca sale dos veces.
+ * o null si ya existía (mandado o en curso): así nunca sale dos veces. El que
+ * no salió y ya toca reintentar se vuelve a apartar, en un solo UPDATE.
  */
-export async function apartarEnvio(input: {
-  organizationId: string;
-  contactId: string;
-  corteEn: Date;
-  contacto: string;
-}): Promise<string | null> {
+export async function apartarEnvio(
+  input: {
+    organizationId: string;
+    contactId: string;
+    corteEn: Date;
+    contacto: string;
+  },
+  ahora: Date
+): Promise<string | null> {
   await asegurarTablas();
+  const db = getDb();
   const id = `vlv_${nano()}`;
-  const filas = await getDb()
+  const [nuevo] = await db
     .insert(vuelveEnvio)
     .values({ id, ...input, estado: "enviando" })
     .onConflictDoNothing()
     .returning({ id: vuelveEnvio.id });
-  return filas[0]?.id ?? null;
+  if (nuevo) return nuevo.id;
+
+  const [otraVez] = await db
+    .update(vuelveEnvio)
+    .set({
+      estado: "enviando",
+      intentos: sql`${vuelveEnvio.intentos} + 1`,
+      reintentarEn: null,
+    })
+    .where(
+      scoped(
+        vuelveEnvio.organizationId,
+        input.organizationId,
+        and(
+          eq(vuelveEnvio.contactId, input.contactId),
+          eq(vuelveEnvio.corteEn, input.corteEn),
+          inArray(vuelveEnvio.estado, ["omitido", "fallido"]),
+          lt(vuelveEnvio.intentos, MAX_INTENTOS),
+          lte(vuelveEnvio.reintentarEn, ahora)
+        )
+      )
+    )
+    .returning({ id: vuelveEnvio.id });
+  return otraVez?.id ?? null;
 }
 
-export async function cerrarEnvio(
-  id: string,
-  estado: "enviado" | "omitido" | "fallido",
-  detalle: string | null
-): Promise<void> {
+export async function cerrarEnvio(id: string, r: ResultadoAviso, ahora: Date): Promise<void> {
   await getDb()
     .update(vuelveEnvio)
-    .set({ estado, detalle: detalle?.slice(0, 300) ?? null })
+    .set({
+      estado: r.estado,
+      detalle: r.detalle?.slice(0, 300) ?? null,
+      reintentarEn: r.reintentar ? new Date(ahora.getTime() + ESPERA_MS) : null,
+    })
     .where(eq(vuelveEnvio.id, id));
 }
 

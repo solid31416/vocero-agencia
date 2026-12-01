@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { Star } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { pesos } from "@/lib/caja";
+import { pesos } from "@/lib/pesos";
 import { ESTADO_TEXTO, haceTexto, ritmoTexto, type EstadoCliente, type PerfilCliente } from "@/lib/frecuentes";
 
 /**
@@ -14,7 +14,7 @@ import { ESTADO_TEXTO, haceTexto, ritmoTexto, type EstadoCliente, type PerfilCli
 
 type Historial = {
   perfil: PerfilCliente | null;
-  ultimas: { en: string; barbero: string | null; servicio: string | null; pagadoCents: number | null }[];
+  ultimas: { en: string; barbero: string | null; servicio: string | null }[];
 };
 
 export const ESTADO_CLASE: Record<EstadoCliente, string> = {
@@ -74,10 +74,12 @@ export function FichaVisitas({ contactId, refreshKey = 0 }: { contactId: string;
                 {p.visitas}
               </dd>
             </div>
-            <div>
-              <dt className="text-[11px] text-text-3">Ha dejado{p.gastoEstimado ? " (aprox.)" : ""}</dt>
-              <dd className="font-semibold tabular-nums">{pesos(p.gastoCents)}</dd>
-            </div>
+            {p.gastoCents !== null && (
+              <div>
+                <dt className="text-[11px] text-text-3">Ha dejado (aprox.)</dt>
+                <dd className="font-semibold tabular-nums">{pesos(p.gastoCents)}</dd>
+              </div>
+            )}
             <div>
               <dt className="text-[11px] text-text-3">Última vez</dt>
               <dd>{haceTexto(p.diasDesdeUltima)}</dd>
@@ -109,12 +111,9 @@ export function FichaVisitas({ contactId, refreshKey = 0 }: { contactId: string;
           {h.ultimas.length > 0 && (
             <ul className="mt-3 space-y-1 text-xs">
               {h.ultimas.map((v) => (
-                <li key={v.en} className="flex justify-between gap-2">
-                  <span className="truncate">
-                    {fecha(v.en)} · {v.servicio ?? "Cita"}
-                    {v.barbero ? ` con ${v.barbero}` : ""}
-                  </span>
-                  {v.pagadoCents !== null && <span className="tabular-nums text-text-3">{pesos(v.pagadoCents)}</span>}
+                <li key={v.en} className="truncate">
+                  {fecha(v.en)} · {v.servicio ?? "Cita"}
+                  {v.barbero ? ` con ${v.barbero}` : ""}
                 </li>
               ))}
             </ul>

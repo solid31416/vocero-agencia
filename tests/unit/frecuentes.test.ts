@@ -7,7 +7,6 @@ const v = (dias: number, extra: Partial<Visita> = {}): Visita => ({
   en: hace(dias),
   barbero: "Toño",
   servicio: "Corte",
-  pagadoCents: 25000,
   precioCents: 25000,
   ...extra,
 });
@@ -31,7 +30,6 @@ describe("perfilCliente", () => {
     expect(p.estado).toBe("al_dia");
     expect(p.frecuente).toBe(true);
     expect(p.gastoCents).toBe(100000);
-    expect(p.gastoEstimado).toBe(false);
   });
 
   it("pasó su ritmo (+3 días de gracia): ya le toca", () => {
@@ -63,10 +61,14 @@ describe("perfilCliente", () => {
     expect(p.visitas).toBe(3);
   });
 
-  it("sin cobro en Caja estima con el precio de lista y lo marca", () => {
-    const p = perfilCliente([v(30, { pagadoCents: null }), v(5, { pagadoCents: 30000 })], AHORA)!;
-    expect(p.gastoCents).toBe(55000);
-    expect(p.gastoEstimado).toBe(true);
+  it("el gasto suma el precio de lista de las visitas con servicio", () => {
+    const p = perfilCliente([v(30, { servicio: null, precioCents: null }), v(5, { precioCents: 30000 })], AHORA)!;
+    expect(p.gastoCents).toBe(30000);
+  });
+
+  it("si ninguna visita tiene servicio, el gasto no se sabe (no es $0)", () => {
+    const p = perfilCliente([v(30, { precioCents: null }), v(5, { precioCents: null })], AHORA)!;
+    expect(p.gastoCents).toBeNull();
   });
 
   it("barbero y servicio favoritos: el más repetido (en empate, el reciente)", () => {
@@ -117,7 +119,6 @@ describe("ordenar y totales", () => {
     diasDesdeUltima: 0,
     cadaDias: null,
     vuelveHacia: AHORA.toISOString(),
-    gastoEstimado: false,
     barberoFavorito: null,
     servicioFavorito: null,
     proximaCita: null,

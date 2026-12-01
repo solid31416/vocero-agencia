@@ -1,4 +1,4 @@
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, count, eq, gte } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
 import { newId } from "@/lib/db/ids";
 import { scoped } from "@/lib/db/tenant";
@@ -105,6 +105,29 @@ function limpiarDescripcion(d: string | null | undefined): string | null {
 
 function limpiarHorario(h: unknown): WeeklyHours | null {
   return h === null || h === undefined ? null : normalizeWeeklyHours(h);
+}
+
+/** Las citas reales que todavía tiene por delante (desactivarlo no las mueve). */
+export async function citasPorVenirDeBarbero(
+  organizationId: string,
+  barberoId: string,
+  now = new Date()
+): Promise<number> {
+  const [fila] = await getDb()
+    .select({ total: count() })
+    .from(schema.booking)
+    .where(
+      scoped(
+        schema.booking.organizationId,
+        organizationId,
+        eq(schema.booking.barberoId, barberoId),
+        eq(schema.booking.kind, "session"),
+        eq(schema.booking.status, "agendada"),
+        eq(schema.booking.isTest, false),
+        gte(schema.booking.scheduledAt, now)
+      )
+    );
+  return fila?.total ?? 0;
 }
 
 export async function createBarbero(

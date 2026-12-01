@@ -1,3 +1,4 @@
+import type { SessionContext } from "@/lib/auth/session";
 import { conSesion } from "@/server/http/compartido";
 import { z } from "zod";
 import { apiError, parseBody } from "@/lib/api";
@@ -63,6 +64,8 @@ const postSchema = z.discriminatedUnion("kind", [
     notes: z.string().nullish(),
     /** Barbería — bloquea solo a ese barbero; null ⇒ a toda la barbería. */
     barberoId: z.string().min(1).nullish(),
+    /** Barbería — desde la pantalla: ya vio las citas de ese horario y lo bloquea igual. */
+    aunqueHayaCitas: z.boolean().optional(),
   }),
 ]);
 
@@ -75,8 +78,15 @@ const postSchema = z.discriminatedUnion("kind", [
  * A diferencia del agente, el operador NO pasa por `offered_slot`: elige de la
  * disponibilidad que está viendo en pantalla. La re-validación y el candado
  * anti doble-booking sí aplican igual.
+ *
+ * Barbería — `delPersonal`: la pantalla agenda sin la anticipación mínima y
+ * pide confirmar un bloqueo que cae sobre citas. La API v1 sigue como estaba.
  */
-export const POST = conSesion(async (session, req: Request) => {
+async function crear(
+  session: SessionContext,
+  req: Request,
+  delPersonal: boolean
+): Promise<Response> {
   if (!agendaEnabled()) return agendaDisabledResponse();
   const body = await parseBody(req, postSchema);
   if (!body.ok) return body.response;
@@ -89,6 +99,7 @@ export const POST = conSesion(async (session, req: Request) => {
         durationMinutes: body.data.durationMinutes,
         notes: body.data.notes ?? null,
         barberoId: body.data.barberoId ?? null,
+        aunqueHayaCitas: !delPersonal || body.data.aunqueHayaCitas === true,
       });
       return Response.json({ booking: { id: block.id } }, { status: 201 });
     }
@@ -103,6 +114,7 @@ export const POST = conSesion(async (session, req: Request) => {
       requireOffer: false,
       barberoId: body.data.barberoId ?? null,
       servicioId: body.data.servicioId ?? null,
+      delPersonal,
     });
     return Response.json(
       { booking: { id: result.booking.id }, ...bookingPayload(result) },
@@ -111,4 +123,10 @@ export const POST = conSesion(async (session, req: Request) => {
   } catch (err) {
     return bookingErrorResponse(err);
   }
-});
+}
+
+/** La API v1. */
+export const POST = conSesion((session, req: Request) => crear(session, req, false));
+
+/** La pantalla. */
+export const POST_PANTALLA = conSesion((session, req: Request) => crear(session, req, true));

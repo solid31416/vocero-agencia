@@ -3,4 +3,4 @@ import * as http from "@/server/http/calendar-availability";
 
 export const dynamic = "force-dynamic";
 
-export const GET = withAuth(http.GET);
+export const GET = withAuth(http.GET_PANTALLA);

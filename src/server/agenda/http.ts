@@ -50,6 +50,7 @@ export function bookingErrorStatus(code: BookingError["code"]): number {
     case "which_booking":
     case "booking_changed":
     case "offer_not_seen":
+    case "affects_bookings":
       return 409;
   }
 }

@@ -112,7 +112,6 @@ const api = (path, opts) => call(path, opts);
 const bot = (path, opts) => call(path, opts, { "x-api-key": BOT_KEY });
 
 const created = [];
-const cobros = [];
 let sql = null;
 
 async function upsertPorNombre(lista, ruta, clave, body) {
@@ -362,56 +361,11 @@ async function main() {
     await api("/api/settings/recordatorios", { method: "PUT", body: { ...put.json?.config, activo: false } });
   }
 
-  if (encendido("CAJA") && m1.status === 201) {
-    console.log("\n== Caja y comisiones ==");
-    const hoy = dayIn(Date.now());
-    const q = `/api/caja?from=${hoy}&to=${D}`;
-    // Cobros de corridas viejas en el rango, fuera: los totales son de esta corrida.
-    for (const c of (await api(q)).json?.cobros ?? []) await api(`/api/caja/cobros/${c.id}`, { method: "DELETE" });
-    let caja = await api(q);
-    ok("GET /api/caja responde", caja.status === 200, `status=${caja.status} ${JSON.stringify(caja.json)}`);
-    const m1id = m1.json.booking.id;
-    const pend = (caja.json?.porCobrar ?? []).find((p) => p.bookingId === m1id);
-    ok("la cita manual está por cobrar, con Memo y su precio", pend?.barbero === "Memo" && pend?.precioCents === 25000, JSON.stringify(pend ?? null));
-
-    const conf = await api("/api/caja/config", {
-      method: "PUT",
-      body: { comisionPorDefecto: 50, comisiones: { [tono.id]: 40 }, propinaAlBarbero: true },
-    });
-    ok("comisiones: 50% general y 40% para Toño", conf.status === 200, `status=${conf.status}`);
-
-    const c1 = await api("/api/caja/cobros", {
-      method: "POST",
-      body: { bookingId: m1id, montoCents: 25000, propinaCents: 5000, metodo: "efectivo" },
-    });
-    if (c1.status === 201) cobros.push(c1.json.cobro.id);
-    ok("cobrar la cita: toma barbero y servicio de la cita", c1.status === 201 && c1.json?.cobro?.barbero === "Memo" && c1.json?.cobro?.concepto === "Corte", `status=${c1.status} ${JSON.stringify(c1.json)}`);
-    const otra = await api("/api/caja/cobros", { method: "POST", body: { bookingId: m1id, montoCents: 25000, metodo: "efectivo" } });
-    if (otra.status === 201) cobros.push(otra.json.cobro.id);
-    ok("la misma cita no se cobra dos veces (409)", otra.status === 409, `status=${otra.status}`);
-    const c2 = await api("/api/caja/cobros", {
-      method: "POST",
-      body: { barberoId: tono.id, concepto: "Cera", montoCents: 12000, metodo: "tarjeta" },
-    });
-    if (c2.status === 201) cobros.push(c2.json.cobro.id);
-    ok("venta suelta de Toño", c2.status === 201, `status=${c2.status} ${JSON.stringify(c2.json)}`);
-    const mala = await api("/api/caja/cobros", { method: "POST", body: { montoCents: -5, metodo: "efectivo" } });
-    ok("un monto negativo se rechaza", mala.status === 400 || mala.status === 422, `status=${mala.status}`);
-
-    caja = await api(q);
-    const r = caja.json?.resumen;
-    const fila = (n) => r?.barberos?.find((f) => f.nombre === n);
-    ok("Memo: $250 de venta, $50 de propina, se le paga $175", fila("Memo")?.ventasCents === 25000 && fila("Memo")?.propinasCents === 5000 && fila("Memo")?.pagarCents === 17500, JSON.stringify(fila("Memo")));
-    ok("Toño al 40%: de $120 se le pagan $48", fila("Toño")?.pagarCents === 4800, JSON.stringify(fila("Toño")));
-    ok("totales: $420 cobrados ($300 efectivo, $120 tarjeta)", r?.totalCents === 42000 && r?.porMetodo?.efectivo === 30000 && r?.porMetodo?.tarjeta === 12000, JSON.stringify(r?.porMetodo));
-    ok("la cita cobrada ya no está por cobrar", !(caja.json?.porCobrar ?? []).some((p) => p.bookingId === m1id));
-    if (sql) {
-      const [b] = await sql`select status from booking where id = ${m1id}`;
-      ok("en la BD la cita quedó realizada", b?.status === "realizada", JSON.stringify(b));
-    }
-  }
-
-  if (encendido("VUELVE_POR_TU_CORTE") && sql) {
+  // Solo escribe de 10:00 a 20:00, hora del negocio: de noche no hay qué probar.
+  const horaMx = Number(
+    new Intl.DateTimeFormat("en-US", { timeZone: "America/Mexico_City", hour: "numeric", hourCycle: "h23" }).format(new Date())
+  );
+  if (encendido("VUELVE_POR_TU_CORTE") && sql && horaMx >= 10 && horaMx < 20) {
     console.log("\n== Vuelve por tu corte ==");
     const put = await api("/api/settings/vuelve", {
       method: "PUT",
@@ -599,7 +553,7 @@ async function main() {
       const h = await api(`/api/contacts/${conv3.contact.id}/historial`);
       const p = h.json?.perfil;
       ok("la ficha cuenta 3 visitas, con Memo, cada ~19 días", h.status === 200 && p?.visitas === 3 && p?.barberoFavorito === "Memo" && p?.cadaDias === 19, JSON.stringify(p));
-      ok("la ficha dice que ya le toca y estima lo que ha dejado ($750)", p?.estado === "le_toca" && p?.gastoCents === 75000 && p?.gastoEstimado === true, JSON.stringify(p));
+      ok("la ficha dice que ya le toca y estima lo que ha dejado ($750)", p?.estado === "le_toca" && p?.gastoCents === 75000, JSON.stringify(p));
       ok("la ficha trae sus últimas visitas", (h.json?.ultimas ?? []).length === 3);
       const l = await api("/api/frecuentes?filtro=le_toca");
       ok("sale en «Ya les toca»", l.status === 200 && (l.json?.clientes ?? []).some((c) => c.contactId === conv3.contact.id), `status=${l.status}`);
@@ -640,12 +594,6 @@ async function main() {
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/nueva-cita.png` });
   }
 
-  if (encendido("CAJA")) {
-    await page.goto(`${BASE}/caja`, { waitUntil: "domcontentloaded" });
-    ok("el menú tiene Caja", await until(async () => (await page.locator('a[href="/caja"]').count()) > 0));
-    ok("la Caja muestra el corte por barbero", await until(async () => (await page.locator('[data-barbero="Memo"]').count()) > 0));
-    if (SHOTS) await page.screenshot({ path: `${SHOTS}/caja.png`, fullPage: true });
-  }
   if (encendido("VUELVE_POR_TU_CORTE")) {
     await page.goto(`${BASE}/settings/calendar`, { waitUntil: "domcontentloaded" });
     ok("Ajustes → Horario tiene «Vuelve por tu corte»", await until(async () => (await page.locator("[data-vuelve]").count()) > 0));
@@ -672,9 +620,8 @@ try {
   failures++;
   console.log(`  FAIL excepción: ${err?.stack ?? err}`);
 } finally {
-  for (const id of cobros) await api(`/api/caja/cobros/${id}`, { method: "DELETE" });
   await Promise.all(created.map((id) => api(`/api/bookings/${id}`, { method: "PATCH", body: { action: "cancel" } })));
-  // Las cobradas (realizadas) o las de hace semanas pueden no cancelarse por la API: que no estorben a la siguiente corrida.
+  // Las realizadas o las de hace semanas pueden no cancelarse por la API: que no estorben a la siguiente corrida.
   if (sql && created.length) await sql`update booking set status = 'cancelada' where id in ${sql(created)}`.catch(() => {});
   await sql?.end().catch(() => {});
   await browser.close();

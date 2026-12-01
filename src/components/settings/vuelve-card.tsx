@@ -12,6 +12,8 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import {
+  DESDE_LAS,
+  HASTA_LAS,
   MAX_SEMANAS,
   MAX_TEXTO,
   MIN_SEMANAS,
@@ -100,7 +102,8 @@ export function VuelveCard() {
             </CardTitle>
             <CardDescription>
               Cuando se cumplen las semanas desde su último corte, le escribimos al cliente para que
-              aparte su siguiente lugar. No a quien ya tiene cita apartada.
+              aparte su siguiente lugar. No a quien ya tiene cita apartada. Solo cuentan las citas
+              marcadas como realizadas, y solo escribe de {DESDE_LAS}:00 a {HASTA_LAS}:00.
             </CardDescription>
           </div>
           <Switch

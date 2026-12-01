@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { pesos } from "@/lib/pesos";
+import { telefonoCompleto, telefonoConPais } from "@/lib/telefono";
 import { longDayLabel } from "@/lib/time/calendar";
 import { cn } from "@/lib/utils";
 import { SlotPicker, type PickedSlot } from "./booking-drawer";
@@ -29,10 +31,6 @@ type Cliente = { id: string; name: string; phone: string | null };
 const SELECT =
   "flex h-9 w-full rounded-md border border-input bg-background px-3 text-sm shadow-sm focus-visible:border-brand focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-brand-soft";
 
-function pesos(cents: number): string {
-  return `$${(cents / 100).toLocaleString("es-MX", { maximumFractionDigits: 2 })}`;
-}
-
 export function NuevaCitaDialog({
   today,
   barberos,
@@ -54,7 +52,7 @@ export function NuevaCitaDialog({
   const [resultados, setResultados] = useState<Cliente[]>([]);
   const [cliente, setCliente] = useState<Cliente | null>(null);
   const [nombre, setNombre] = useState("");
-  const [telefono, setTelefono] = useState("52");
+  const [telefono, setTelefono] = useState("");
   const [barberoId, setBarberoId] = useState<string | null>(
     barberoInicial && activos.some((b) => b.id === barberoInicial) ? barberoInicial : null
   );
@@ -98,19 +96,34 @@ export function NuevaCitaDialog({
   // Cambiar de barbero invalida el horario elegido: era de otro.
   useEffect(() => setSlot(null), [barberoId]);
 
+  function elegir(c: Cliente) {
+    setCliente(c);
+    setModo("buscar");
+  }
+
   async function asegurarCliente(): Promise<string | null> {
     if (modo === "buscar") return cliente?.id ?? null;
     const res = await fetch("/api/contacts", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ name: nombre.trim(), phone: telefono.replace(/\D/g, "") }),
+      body: JSON.stringify({ name: nombre.trim(), phone: telefonoConPais(telefono) }),
     }).catch(() => null);
-    if (res?.status !== 201) {
-      const d = (await res?.json().catch(() => null)) as { error?: { message?: string } } | null;
+    const d = (await res?.json().catch(() => null)) as {
+      error?: { message?: string };
+      contact?: Cliente;
+    } | null;
+    if (res?.status === 409 && d?.contact) {
+      // Ya estaba: se deja elegido y quien agenda revisa que sea la persona.
+      elegir(d.contact);
+      setError(`Ese teléfono ya es de ${d.contact.name}. Si es la misma persona, toca «Agendar» otra vez.`);
+      return null;
+    }
+    if (res?.status !== 201 || !d?.contact) {
       setError(d?.error?.message ?? "No se pudo dar de alta al cliente");
       return null;
     }
-    const d = (await res.json()) as { contact: Cliente };
+    // Ya quedó dado de alta: si el horario falla, el siguiente intento lo usa.
+    elegir(d.contact);
     return d.contact.id;
   }
 
@@ -154,7 +167,7 @@ export function NuevaCitaDialog({
   const clienteListo =
     modo === "buscar"
       ? cliente !== null
-      : nombre.trim().length > 0 && /^\d{7,15}$/.test(telefono.replace(/\D/g, ""));
+      : nombre.trim().length > 0 && telefonoCompleto(telefono);
 
   return (
     <div
@@ -248,14 +261,14 @@ export function NuevaCitaDialog({
               />
               <Input
                 value={telefono}
-                inputMode="numeric"
+                inputMode="tel"
                 onChange={(e) => setTelefono(e.target.value)}
-                placeholder="5215512345678"
-                aria-label="Teléfono con código de país"
+                placeholder="811 234 5678"
+                aria-label="Teléfono del cliente"
               />
               <p className="col-span-2 text-xs text-text-3">
-                Teléfono con código de país (México: 52 + 10 dígitos), para que
-                coincida con su WhatsApp.
+                El de su WhatsApp. De México, con 10 dígitos basta; de otro
+                país, empieza con + y su código.
               </p>
             </div>
           )}

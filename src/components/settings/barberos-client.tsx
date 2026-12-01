@@ -50,6 +50,7 @@ export function BarberosClient() {
   const [editando, setEditando] = useState<string | null>(null);
   const [borrador, setBorrador] = useState<Borrador | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [errorLista, setErrorLista] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
 
   const cargar = useCallback(async () => {
@@ -81,26 +82,60 @@ export function BarberosClient() {
     });
   }
 
+  /** Si tiene citas por venir, el servidor pide confirmarlo antes de desactivarlo. */
+  async function mandarCambios(
+    id: string,
+    cambios: Record<string, unknown>
+  ): Promise<{ ok: true } | { ok: false; message: string | null }> {
+    const pedir = (body: Record<string, unknown>) =>
+      fetch(`/api/barberos/${id}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      }).catch(() => null);
+    type Fallo = { error?: { code?: string; message?: string } } | null;
+    let res = await pedir(cambios);
+    let fallo = res?.ok ? null : ((await res?.json().catch(() => null)) as Fallo | undefined);
+    if (fallo?.error?.code === "has_bookings") {
+      if (!window.confirm(`${fallo.error.message}\n\n¿Desactivarlo de todos modos?`)) {
+        return { ok: false, message: null };
+      }
+      res = await pedir({ ...cambios, aunqueTengaCitas: true });
+      fallo = res?.ok ? null : ((await res?.json().catch(() => null)) as Fallo | undefined);
+    }
+    if (res?.ok) return { ok: true };
+    return { ok: false, message: fallo?.error?.message ?? "No se pudo guardar. Revisa la conexión." };
+  }
+
   async function guardar() {
     if (!borrador) return;
     setGuardando(true);
     setError(null);
-    const nuevo = editando === "";
-    const res = await fetch(nuevo ? "/api/barberos" : `/api/barberos/${editando}`, {
-      method: nuevo ? "POST" : "PATCH",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        name: borrador.name,
-        description: borrador.description.trim() || null,
-        weeklyHours: borrador.horarioPropio ? borrador.weeklyHours : null,
-        active: borrador.active,
-      }),
-    }).catch(() => null);
-    setGuardando(false);
-    if (!res?.ok) {
-      const d = (await res?.json().catch(() => null)) as { error?: { message?: string } } | null;
-      setError(d?.error?.message ?? "No se pudo guardar. Revisa la conexión.");
-      return;
+    const datos = {
+      name: borrador.name,
+      description: borrador.description.trim() || null,
+      weeklyHours: borrador.horarioPropio ? borrador.weeklyHours : null,
+      active: borrador.active,
+    };
+    if (editando) {
+      const r = await mandarCambios(editando, datos);
+      setGuardando(false);
+      if (!r.ok) {
+        setError(r.message);
+        return;
+      }
+    } else {
+      const res = await fetch("/api/barberos", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(datos),
+      }).catch(() => null);
+      setGuardando(false);
+      if (!res?.ok) {
+        const d = (await res?.json().catch(() => null)) as { error?: { message?: string } } | null;
+        setError(d?.error?.message ?? "No se pudo guardar. Revisa la conexión.");
+        return;
+      }
     }
     setEditando(null);
     setBorrador(null);
@@ -108,12 +143,10 @@ export function BarberosClient() {
   }
 
   async function cambiarActivo(b: Barbero, active: boolean) {
-    const res = await fetch(`/api/barberos/${b.id}`, {
-      method: "PATCH",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ active }),
-    }).catch(() => null);
-    if (res?.ok) void cargar();
+    setErrorLista(null);
+    const r = await mandarCambios(b.id, { active });
+    if (r.ok) void cargar();
+    else setErrorLista(r.message);
   }
 
   if (lista === null) return <p className="text-sm text-text-3">Cargando…</p>;
@@ -137,6 +170,11 @@ export function BarberosClient() {
           )}
         </CardHeader>
         <CardContent className="space-y-2">
+          {errorLista && (
+            <p role="alert" className="text-sm text-danger-text">
+              {errorLista}
+            </p>
+          )}
           {lista.length === 0 && editando === null && (
             <p className="text-sm text-text-3">
               Aún no hay barberos: todas las citas van a una sola agenda, la de la
@@ -230,7 +268,7 @@ export function BarberosClient() {
               <div>
                 <p className="text-sm font-semibold">Activo</p>
                 <p className="text-xs text-text-3">
-                  Inactivo: no se le ofrecen horarios. Sus citas se quedan.
+                  Inactivo: no se le ofrecen horarios. Sus citas se quedan; pásalas a otro desde Citas.
                 </p>
               </div>
               <Switch

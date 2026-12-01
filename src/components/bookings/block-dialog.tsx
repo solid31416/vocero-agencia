@@ -5,6 +5,7 @@ import { blockStartUtc } from "@/lib/time/calendar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { CitasAfectadas, citasDelError, type CitaAfectada } from "./citas-afectadas";
 
 /**
  * 215 — Bloquear un horario: para compromisos que viven fuera del CRM. Ese
@@ -49,6 +50,9 @@ export function BlockDialog({
   const [notes, setNotes] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Barbería — las citas que ya hay en ese horario: se ven antes de bloquearlo.
+  const [citas, setCitas] = useState<CitaAfectada[] | null>(null);
+  useEffect(() => setCitas(null), [barberoId, day, time, minutes]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -78,11 +82,15 @@ export function BlockDialog({
         durationMinutes: minutes,
         notes: notes.trim() || null,
         barberoId: barberoId || null,
+        aunqueHayaCitas: citas !== null,
       }),
     }).catch(() => null);
     setBusy(false);
     if (res?.status !== 201) {
-      const data = (await res?.json().catch(() => null)) as { error?: { message?: string } } | null;
+      const data = (await res?.json().catch(() => null)) as Parameters<typeof citasDelError>[0];
+      const enEseHorario = citasDelError(data);
+      setCitas(enEseHorario);
+      if (enEseHorario) return;
       setError(data?.error?.message ?? "No se pudo bloquear ese horario");
       return;
     }
@@ -177,6 +185,8 @@ export function BlockDialog({
 
         <p className="text-xs text-text-3">Hora de la zona del negocio ({timezone}).</p>
 
+        {citas && <CitasAfectadas citas={citas} />}
+
         {error && (
           <p role="alert" className="text-sm text-danger-text">
             {error}
@@ -188,7 +198,7 @@ export function BlockDialog({
             Cancelar
           </Button>
           <Button type="submit" disabled={busy || !day || !time}>
-            {busy ? "Bloqueando…" : "Bloquear"}
+            {busy ? "Bloqueando…" : citas ? "Bloquear de todos modos" : "Bloquear"}
           </Button>
         </div>
       </form>

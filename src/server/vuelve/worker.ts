@@ -1,16 +1,23 @@
-import { and, desc, eq, gt, gte, inArray, isNotNull, lte } from "drizzle-orm";
+import { desc, eq, gt, gte, inArray, isNotNull, lte } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
 import { scoped } from "@/lib/db/tenant";
 import {
   armarTexto,
   armarVariables,
+  esHoraDeEscribir,
   primerNombre,
   rangoDeCortes,
   tocaVolver,
   type ConfigVuelve,
 } from "@/lib/vuelve";
+import {
+  chatDeWhatsapp,
+  enviado,
+  fallido,
+  mandarPlantilla,
+  type ResultadoAviso,
+} from "@/server/barberia/avisos";
 import { sendText, SendError } from "@/server/inbox/send";
-import { sendTemplate } from "@/server/whatsapp/templates";
 import { vuelveEnabled } from "./flag";
 import { apartarEnvio, cerrarEnvio, configsActivas } from "./store";
 
@@ -19,10 +26,15 @@ import { apartarEnvio, cerrarEnvio, configsActivas } from "./store";
  * proceso, busca a los clientes cuyo ÚLTIMO corte cumplió el plazo y les
  * escribe por su conversación de WhatsApp.
  *
+ * - Solo cuenta como corte una cita marcada como realizada.
+ * - Solo escribe de 10:00 a 20:00, hora del negocio; lo demás espera.
  * - «Último»: ninguna cita activa (agendada o realizada) después de ese corte.
  *   Eso también excluye a quien ya tiene su siguiente cita apartada.
  * - Ventana de 24 h abierta → el texto del dueño. Cerrada → la plantilla
- *   aprobada; sin plantilla se omite y queda anotado por qué.
+ *   aprobada; sin plantilla se omite y queda anotado por qué. Quien no tiene
+ *   conversación también recibe la plantilla.
+ * - Si es seguro que no salió, se intenta otra vez al día siguiente, dentro
+ *   de los 7 días de gracia. Si quizá salió, no se repite.
  * - Nunca citas de prueba ni bloqueos. Un fallo aquí jamás tumba nada.
  */
 
@@ -70,6 +82,13 @@ export async function tandaVuelve(ahora = new Date()): Promise<number> {
 
 async function revisarOrganizacion(organizationId: string, config: ConfigVuelve, ahora: Date): Promise<number> {
   const db = getDb();
+  const [ajustes] = await db
+    .select({ timezone: schema.calendarSettings.timezone })
+    .from(schema.calendarSettings)
+    .where(scoped(schema.calendarSettings.organizationId, organizationId))
+    .limit(1);
+  if (!esHoraDeEscribir(ahora, ajustes?.timezone ?? "America/Mexico_City")) return 0;
+
   const { desde, hasta } = rangoDeCortes(ahora, config.semanas);
 
   const cortes = await db
@@ -89,7 +108,7 @@ async function revisarOrganizacion(organizationId: string, config: ConfigVuelve,
         schema.booking.organizationId,
         organizationId,
         eq(schema.booking.kind, "session"),
-        inArray(schema.booking.status, [...ACTIVAS]),
+        eq(schema.booking.status, "realizada"),
         eq(schema.booking.isTest, false),
         isNotNull(schema.booking.contactId),
         gte(schema.booking.scheduledAt, desde),
@@ -111,15 +130,18 @@ async function revisarOrganizacion(organizationId: string, config: ConfigVuelve,
       continue;
     }
 
-    const id = await apartarEnvio({ organizationId, contactId, corteEn: c.corteEn, contacto: c.contacto ?? "" });
-    if (!id) continue; // ya se le escribió por este corte
+    const id = await apartarEnvio(
+      { organizationId, contactId, corteEn: c.corteEn, contacto: c.contacto ?? "" },
+      ahora
+    );
+    if (!id) continue; // ya se le escribió por este corte, o todavía no toca reintentar
     const r = await mandar(organizationId, config, contactId, {
       nombre: primerNombre(c.contacto),
       semanas: config.semanas,
       barbero: c.barbero,
       servicio: c.servicio,
     });
-    await cerrarEnvio(id, r.estado, r.detalle);
+    await cerrarEnvio(id, r, ahora);
     if (r.estado === "enviado") enviados += 1;
   }
   return enviados;
@@ -150,46 +172,21 @@ async function mandar(
   config: ConfigVuelve,
   contactId: string,
   valores: Parameters<typeof armarTexto>[1]
-): Promise<{ estado: "enviado" | "omitido" | "fallido"; detalle: string | null }> {
-  const [conv] = await getDb()
-    .select({ id: schema.conversation.id })
-    .from(schema.conversation)
-    .where(
-      scoped(
-        schema.conversation.organizationId,
-        organizationId,
-        and(
-          eq(schema.conversation.contactId, contactId),
-          eq(schema.conversation.channel, "whatsapp"),
-          eq(schema.conversation.isTest, false)
-        )
-      )
-    )
-    .orderBy(desc(schema.conversation.lastMessageAt))
-    .limit(1);
-  if (!conv) return { estado: "omitido", detalle: "El cliente no tiene conversación de WhatsApp" };
-
-  try {
-    await sendText({ organizationId, conversationId: conv.id, text: armarTexto(config.texto, valores) });
-    return { estado: "enviado", detalle: "Texto (ventana abierta)" };
-  } catch (err) {
-    if (!(err instanceof SendError && err.code === "window_closed")) {
-      return { estado: "fallido", detalle: err instanceof Error ? err.message : String(err) };
+): Promise<ResultadoAviso> {
+  const conversationId = await chatDeWhatsapp(organizationId, contactId);
+  if (conversationId) {
+    try {
+      await sendText({ organizationId, conversationId, text: armarTexto(config.texto, valores) });
+      return enviado("Texto (ventana abierta)");
+    } catch (err) {
+      if (!(err instanceof SendError && err.code === "window_closed")) return fallido(err);
     }
   }
-
-  if (!config.plantillaId) {
-    return { estado: "omitido", detalle: "Ventana de 24 h cerrada y sin plantilla elegida" };
-  }
-  try {
-    await sendTemplate({
-      organizationId,
-      conversationId: conv.id,
-      templateId: config.plantillaId,
-      variables: armarVariables(config.variables, valores),
-    });
-    return { estado: "enviado", detalle: "Plantilla (ventana cerrada)" };
-  } catch (err) {
-    return { estado: "fallido", detalle: err instanceof Error ? err.message : String(err) };
-  }
+  return mandarPlantilla({
+    organizationId,
+    contactId,
+    conversationId,
+    plantillaId: config.plantillaId,
+    variables: armarVariables(config.variables, valores),
+  });
 }

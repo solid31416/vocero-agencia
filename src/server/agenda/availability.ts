@@ -42,6 +42,21 @@ export type AvailableSlot = SlotUtc & {
   otrasAgendas?: AgendaRef[];
 };
 
+/**
+ * PURA: desde cuándo se puede apartar. La anticipación mínima es para el
+ * cliente que escribe. El equipo agenda a quien llega al local: sin
+ * anticipación, y también el turno que ya empezó y todavía no termina.
+ */
+export function desdeCuando(
+  settings: Pick<CalendarSettings, "minNoticeHours" | "slotMinutes">,
+  now: Date,
+  delPersonal: boolean
+): { now: Date; minNoticeHours: number } {
+  return delPersonal
+    ? { now: new Date(now.getTime() - settings.slotMinutes * 60_000 + 1), minNoticeHours: 0 }
+    : { now, minNoticeHours: settings.minNoticeHours };
+}
+
 /** Algo que ocupa agenda; `barberoId` null ⇒ ocupa a TODOS (bloqueo general). */
 export type BusyInterval = SlotUtc & { barberoId: string | null };
 
@@ -165,11 +180,14 @@ export async function computeAvailability(
      */
     barberoId?: string | null;
     barberos?: Barbero[];
+    /** Barbería — lo pide el equipo desde la pantalla (ver `desdeCuando`). */
+    delPersonal?: boolean;
   }
 ): Promise<AvailableSlot[]> {
   const settings = opts?.settings ?? (await getSettings(organizationId));
   const now = opts?.now ?? new Date();
   const tz = settings.timezone;
+  const minimo = desdeCuando(settings, now, opts?.delPersonal ?? false);
 
   const from = opts?.fromISO ?? todayInTz(now, tz);
   const to = opts?.toISO ?? addDaysISO(from, settings.maxDaysAhead);
@@ -190,11 +208,12 @@ export async function computeAvailability(
       : barberos;
     if (objetivo.length === 0) return [];
     const busy = await getBusyIntervals(organizationId, rango);
-    return libresPorBarbero(settings, objetivo, busy, {
-      fromISO: from,
-      toISO: to,
-      now,
-    });
+    return libresPorBarbero(
+      { ...settings, minNoticeHours: minimo.minNoticeHours },
+      objetivo,
+      busy,
+      { fromISO: from, toISO: to, now: minimo.now }
+    );
   }
 
   const candidates = buildCandidateSlots(settings, from, to);
@@ -202,11 +221,7 @@ export async function computeAvailability(
 
   const busy = await getBusyIntervals(organizationId, rango);
 
-  return filterFreeSlots(candidates, busy, {
-    now,
-    minNoticeHours: settings.minNoticeHours,
-    timezone: tz,
-  });
+  return filterFreeSlots(candidates, busy, { ...minimo, timezone: tz });
 }
 
 /**
@@ -250,6 +265,8 @@ export async function findSlot(
     settings?: CalendarSettings;
     /** Barbería — libre CON este barbero; ausente/null ⇒ con cualquiera. */
     barberoId?: string | null;
+    /** Barbería — lo pide el equipo desde la pantalla (ver `desdeCuando`). */
+    delPersonal?: boolean;
   }
 ): Promise<AvailableSlot | null> {
   const target = Date.parse(whenISO);
@@ -265,6 +282,7 @@ export async function findSlot(
     now: opts?.now,
     settings,
     barberoId: opts?.barberoId,
+    delPersonal: opts?.delPersonal,
   });
   return slots.find((s) => Date.parse(s.startUtc) === target) ?? null;
 }

@@ -54,8 +54,6 @@ export const envSchema = z.object({
   // Paso a persona: resumen del chat para quien atiende cuando el agente pasa
   // la conversación o alguien pausa la IA (la pausa y «Esperando» ya son de serie).
   RESUMEN_TRASPASO: z.string().optional(),
-  // Caja y comisiones por barbero.
-  CAJA: z.string().optional(),
   // Reservas en línea: página pública /reservar (necesita AGENDA).
   RESERVAS_EN_LINEA: z.string().optional(),
   // Clientes frecuentes: visitas, gasto y a quién ya le toca volver (necesita AGENDA).

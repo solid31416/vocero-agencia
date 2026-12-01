@@ -5,13 +5,12 @@ import type {
   AdsBlockDto,
   BotBlockDto,
   HygieneBlockDto,
-  SalesBlockDto,
 } from "@/lib/analytics";
 import { AdsSection } from "./ads-section";
 import { BotSection } from "./bot-section";
+import { CitasSection } from "./citas-section";
 import { HygieneSection } from "./hygiene-section";
 import { defaultRange, RangePicker, type Range } from "./range-picker";
-import { SalesSection } from "./sales-section";
 
 type Block<T> = { data: T | null; loading: boolean; error: string | null };
 
@@ -55,19 +54,19 @@ async function cargar<T>(
 /**
  * 019 — Pantalla Resultados.
  *
- * Cada bloque carga por su cuenta: son una veintena de consultas repartidas en
- * cuatro grupos, y en una sola respuesta el más lento retrasaría a los tres
- * rápidos. Así la pantalla pinta en cascada y un bloque roto muestra su propio
- * error sin tumbar el resto.
+ * Cada bloque carga por su cuenta: en una sola respuesta el más lento
+ * retrasaría a los rápidos. Así la pantalla pinta en cascada y un bloque roto
+ * muestra su propio error sin tumbar el resto.
+ *
+ * Barbería — sin las ventas del embudo: aquí no se usa, y sus importes no son
+ * dinero de la barbería. En su lugar va cómo salieron las citas.
  */
 export function ResultsClient({
-  currency,
   agenda,
   today,
   timezone,
   accionExtra = null,
 }: {
-  currency: string;
   agenda: boolean;
   /** Hoy en la zona del negocio (`YYYY-MM-DD`), resuelto en el servidor. */
   today: string;
@@ -76,7 +75,6 @@ export function ResultsClient({
   accionExtra?: React.ReactNode;
 }) {
   const [range, setRange] = useState<Range>(() => defaultRange(today));
-  const [sales, setSales] = useState<Block<SalesBlockDto>>(inicial);
   const [ads, setAds] = useState<Block<AdsBlockDto>>(inicial);
   const [bot, setBot] = useState<Block<BotBlockDto>>(inicial);
   const [hygiene, setHygiene] = useState<Block<HygieneBlockDto>>(inicial);
@@ -84,7 +82,6 @@ export function ResultsClient({
   useEffect(() => {
     const ctl = new AbortController();
     const q = `from=${range.from}&to=${range.to}`;
-    void cargar(`/api/analytics/sales?${q}`, setSales, ctl.signal);
     void cargar(`/api/analytics/ads?${q}`, setAds, ctl.signal);
     void cargar(`/api/analytics/bot?${q}`, setBot, ctl.signal);
     return () => ctl.abort();
@@ -103,7 +100,8 @@ export function ResultsClient({
         <div className="min-w-0">
           <h2 className="text-[17px] font-bold tracking-tight">Resultados</h2>
           <p className="text-xs text-text-3">
-            Ventas, el trabajo del agente, de dónde llegan y qué se está cayendo.
+            {agenda ? "Las citas, de" : "De"} dónde llegan los clientes, el trabajo del agente y
+            qué se está cayendo.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -114,10 +112,10 @@ export function ResultsClient({
       </header>
 
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-3 sm:p-6">
-        <SalesSection {...sales} currency={currency} />
+        {agenda && <CitasSection {...bot} />}
         <AdsSection {...ads} />
-        <BotSection {...bot} agenda={agenda} />
-        <HygieneSection {...hygiene} currency={currency} />
+        <BotSection {...bot} />
+        <HygieneSection {...hygiene} />
       </div>
     </div>
   );

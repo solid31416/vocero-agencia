@@ -1,14 +1,13 @@
 "use client";
 
 import type { ReactNode } from "react";
-import type { AdRowDto, AdsBlockDto, RateDto } from "@/lib/analytics";
+import type { AdRowDto, AdsBlockDto } from "@/lib/analytics";
 import { etiquetaDeOrigen, titularDeOrigen } from "@/lib/anuncios";
-import { cn } from "@/lib/utils";
 import { MiniaturaDeAnuncio } from "@/components/anuncio-origen";
 import { Section, Subhead } from "./section";
 import { RateCard, StatCard } from "./stat-card";
 
-type Conteos = { conversations: number; leads: number; won: number; winRate: RateDto };
+type Conteos = { conversations: number; leads: number };
 
 /**
  * 019 — De dónde llegan: por origen y por anuncio, en conteos.
@@ -17,9 +16,9 @@ type Conteos = { conversations: number; leads: number; won: number; winRate: Rat
  * anuncio es lo que Meta manda en el `referral` del webhook, que 018 ya
  * guarda. Contar no depende de ningún tercero.
  *
- * En el teléfono cada fila es una tarjeta con sus cuatro números a la vista:
- * una tabla de cinco columnas ahí esconde justo los números detrás de un
- * scroll lateral.
+ * Barbería — sin ventas ni cierre: salen del embudo, que aquí no se usa.
+ *
+ * En el teléfono cada fila es una tarjeta con sus números a la vista.
  */
 export function AdsSection({
   data,
@@ -34,7 +33,7 @@ export function AdsSection({
     <Section
       id="origen"
       title="Origen y anuncios"
-      hint="Por dónde llegan las conversaciones y qué anuncio trae gente que compra."
+      hint="Por dónde llegan las conversaciones y qué anuncio trae más gente."
       loading={loading}
       error={error}
       hasData={!!data}
@@ -89,10 +88,6 @@ export function AdsSection({
 
           <div className="space-y-1 text-[11px] text-text-3">
             <p>
-              «Ventas» son los prospectos del periodo que hoy están en Ganado; «Cierre» es
-              ventas entre prospectos, atenuado con menos de 10 (muestra chica).
-            </p>
-            <p>
               El origen es el que capturaste en el contacto; si no hay, se deduce «Anuncio»
               cuando Meta dijo de qué anuncio llegó. Aquí solo se cuenta: el costo por
               prospecto y el retorno necesitarían el gasto de cada anuncio.
@@ -114,19 +109,9 @@ function Filas({ primera, filas }: { primera: string; filas: Fila[] }) {
         {filas.map((f) => (
           <li key={f.key} className="py-2.5" data-anuncio={f.sourceId ?? undefined}>
             {f.titulo}
-            <dl className="mt-2 grid grid-cols-4 gap-2 text-center">
+            <dl className="mt-2 grid grid-cols-2 gap-2 text-center">
               <Dato etiqueta="conversaciones" valor={f.conteos.conversations} />
               <Dato etiqueta="prospectos" valor={f.conteos.leads} />
-              <Dato etiqueta="ventas" valor={f.conteos.won} />
-              <div className="min-w-0">
-                <dt className="sr-only">Cierre</dt>
-                <dd className="text-sm font-semibold">
-                  <TasaCorta rate={f.conteos.winRate} conDenominador={false} />
-                </dd>
-                <dd className="truncate text-[11px] text-text-3">
-                  {f.conteos.winRate.value === null ? "cierre" : `cierre de ${f.conteos.winRate.sample}`}
-                </dd>
-              </div>
             </dl>
           </li>
         ))}
@@ -141,8 +126,6 @@ function Filas({ primera, filas }: { primera: string; filas: Fila[] }) {
               </th>
               <Num>Conversaciones</Num>
               <Num>Prospectos</Num>
-              <Num>Ventas</Num>
-              <Num>Cierre</Num>
             </tr>
           </thead>
           <tbody>
@@ -151,10 +134,6 @@ function Filas({ primera, filas }: { primera: string; filas: Fila[] }) {
                 <td className="py-2 pr-3">{f.titulo}</td>
                 <Cell>{f.conteos.conversations}</Cell>
                 <Cell>{f.conteos.leads}</Cell>
-                <Cell>{f.conteos.won}</Cell>
-                <Cell>
-                  <TasaCorta rate={f.conteos.winRate} />
-                </Cell>
               </tr>
             ))}
           </tbody>
@@ -204,21 +183,4 @@ function Num({ children }: { children: ReactNode }) {
 
 function Cell({ children }: { children: ReactNode }) {
   return <td className="py-2 pl-2 text-right tabular-nums">{children}</td>;
-}
-
-/**
- * La tasa de una fila: el porcentaje con su denominador, atenuada con muestra
- * chica (la nota al pie lo explica) para no ensanchar la columna.
- */
-function TasaCorta({ rate, conDenominador = true }: { rate: RateDto; conDenominador?: boolean }) {
-  if (rate.value === null) return <span className="text-text-3">—</span>;
-  return (
-    <span
-      className={cn(!rate.reliable && "text-text-3")}
-      title={`${rate.value}% de ${rate.sample} prospectos${rate.reliable ? "" : " · muestra chica"}`}
-    >
-      {rate.value}%
-      {conDenominador && <span className="ml-1 text-[11px] text-text-3">de {rate.sample}</span>}
-    </span>
-  );
 }
