@@ -1,6 +1,7 @@
 import {
   CalendarDays,
   ChartColumn,
+  FlaskConical,
   Inbox,
   ListChecks,
   Settings,
@@ -55,8 +56,8 @@ export function appNavGroups({
   role?: string | null;
 }): NavGroup[] {
   // Barbería — solo lo que se usa en una barbería: la Bandeja, las Citas y
-  // los Clientes. El Pipeline y el Laboratorio siguen existiendo (el agente
-  // mueve etapas por dentro), pero no van en el menú.
+  // los Clientes. El Pipeline sigue existiendo (el agente mueve etapas por
+  // dentro), pero no va en el menú.
   const trabajo: NavItem[] = [
     { href: "/inbox", label: "Bandeja", icon: Inbox, badge: true },
   ];
@@ -68,9 +69,14 @@ export function appNavGroups({
   if (canConfigure(role)) {
     agente.push({ href: "/onboarding", label: "Guía de inicio", icon: ListChecks });
   }
-  // Barbería — el agente lo configura solo el power user.
+  // Barbería — el agente lo configura y lo prueba solo el power user.
   const powerUser = esPowerUser(role);
-  if (powerUser) agente.push({ href: "/agent", label: "Agente", icon: Sparkles });
+  if (powerUser) {
+    agente.push(
+      { href: "/agent", label: "Agente", icon: Sparkles },
+      { href: "/lab", label: "Laboratorio", icon: FlaskConical }
+    );
+  }
 
   return [
     { title: "Trabajo", items: trabajo },

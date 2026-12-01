@@ -12,8 +12,8 @@ import {
  * afirma sobre el modelo, sin dibujar nada.
  *
  * Barbería: el menú lleva solo lo que se usa en una barbería (Bandeja, Citas,
- * Clientes y el Agente). El Pipeline y el Laboratorio siguen existiendo por
- * dentro, pero no están en el menú. Ajustes abre con la sección «Barbería»
+ * Clientes y, solo para el power user, Agente y Laboratorio). El Pipeline
+ * sigue existiendo por dentro, pero no está en el menú. Ajustes abre con la sección «Barbería»
  * (Barberos, Servicios y Horario) cuando la agenda está encendida.
  */
 
@@ -33,12 +33,20 @@ describe("barra lateral agrupada", () => {
     expect(trabajo!.items[1]!.href).toBe("/bookings");
   });
 
-  it("ni el Pipeline ni el Laboratorio van en el menú de la barbería", () => {
+  it("el Pipeline no va en el menú de la barbería", () => {
     const hrefs = appNavGroups({ agenda: true, role: "owner" })
       .flatMap((g) => g.items)
       .map((i) => i.href);
     expect(hrefs).not.toContain("/pipeline");
-    expect(hrefs).not.toContain("/lab");
+  });
+
+  it("el Laboratorio va debajo de Agente, solo para el power user", () => {
+    const hrefs = (role?: string) =>
+      appNavGroups({ agenda: true, role }).flatMap((g) => g.items.map((i) => i.href));
+    expect(hrefs("owner").slice(-3)).toEqual(["/agent", "/lab", "/results"]);
+    for (const role of ["admin", "member", undefined]) {
+      expect(hrefs(role)).not.toContain("/lab");
+    }
   });
 
   it("la guía de inicio es de quien configura; el Agente, solo del power user", () => {
