@@ -18,6 +18,7 @@ import {
   notasConPersona,
   personaDeNotas,
 } from "@/server/barberia/para-quien";
+import { notasDeCancelada } from "@/server/barberia/cancelacion";
 import {
   clearOffers,
   findOffered,
@@ -59,6 +60,7 @@ export type BookingErrorCode =
   | "slot_not_offered"
   | "already_booked"
   | "which_booking"
+  | "booking_changed"
   | "offer_not_seen"
   | "not_found"
   | "invalid";
@@ -71,7 +73,7 @@ export class BookingError extends Error {
    * es lo que sí se había ofrecido.
    */
   slots: OfferedSlot[];
-  /** Barbería — en `already_booked` y `which_booking`, las citas que ya tiene. */
+  /** Barbería — las citas que ya tiene: `already_booked`, `which_booking` y `booking_changed`. */
   bookings: CitaPorVenir[];
 
   constructor(
@@ -464,25 +466,8 @@ export async function rescheduleForConversation(input: {
   paraQuien?: string | null;
   now?: Date;
 }): Promise<BookingResult> {
-  const db = getDb();
   const now = input.now ?? new Date();
-
-  const convRows = await db
-    .select({
-      contactId: schema.conversation.contactId,
-      isTest: schema.conversation.isTest,
-    })
-    .from(schema.conversation)
-    .where(
-      scoped(
-        schema.conversation.organizationId,
-        input.organizationId,
-        eq(schema.conversation.id, input.conversationId)
-      )
-    )
-    .limit(1);
-  const conv = convRows[0];
-  if (!conv) throw new BookingError("not_found", "Conversación no encontrada");
+  const conv = await conversacionDe(input.organizationId, input.conversationId);
 
   // Mismas reglas que al crear: el instante nuevo tiene que haberse ofrecido.
   const offers = await getOffers(input.organizationId, input.conversationId);
@@ -502,29 +487,7 @@ export async function rescheduleForConversation(input: {
     isTest: conv.isTest,
     now,
   });
-  if (suyas.length === 0) {
-    throw new BookingError("not_found", "No hay una cita activa que mover");
-  }
-  let candidatas = suyas;
-  if (input.paraQuien) {
-    const nombre = await getContactName(input.organizationId, conv.contactId);
-    const persona = clavePersona(input.paraQuien, nombre);
-    candidatas = suyas.filter((c) => personaDe(c, nombre) === persona);
-  }
-  const target = candidatas.length === 1 ? candidatas[0] : undefined;
-  if (!target) {
-    throw new BookingError(
-      "which_booking",
-      "No queda claro cuál cita mover; no se movió ninguna",
-      [],
-      await describeCitas(
-        input.organizationId,
-        suyas,
-        await getSettings(input.organizationId),
-        input.now
-      )
-    );
-  }
+  const target = await elegirCita(suyas, { ...input, contactId: conv.contactId, now });
 
   // Barbería: con quien pidió el cliente o, si no dijo, con quien se ofreció.
   const barberoId = input.barberoId ?? ofrecido.barberoId;
@@ -546,6 +509,161 @@ export async function rescheduleForConversation(input: {
   });
   await clearOffers(input.organizationId, input.conversationId).catch(() => {});
   return result;
+}
+
+/**
+ * Barbería — cancela una cita por venir del cliente: el camino del agente.
+ *
+ * Sin `confirmada` solo dice cuál sería, para preguntarle al cliente. Con
+ * ella cancela ESA cita y solo si sigue a ESA hora: si el equipo la movió
+ * mientras el cliente contestaba, no se cancela nada. Repetirla no falla.
+ */
+export async function cancelForConversation(input: {
+  organizationId: string;
+  conversationId: string;
+  /** Para quién es la que se cancela, si hay varias. */
+  paraQuien?: string | null;
+  /** La que se le nombró al cliente y aceptó cancelar. */
+  confirmada?: { bookingId: string; startUtc: string } | null;
+  now?: Date;
+}): Promise<{ cancelled: boolean; booking: CitaPorVenir & { id: string } }> {
+  const { organizationId, conversationId, confirmada } = input;
+  const now = input.now ?? new Date();
+  const conv = await conversacionDe(organizationId, conversationId);
+  const porVenir = () =>
+    citasPorVenir({
+      organizationId,
+      conversationId,
+      contactId: conv.contactId,
+      isTest: conv.isTest,
+      now,
+    });
+  const responde = async (cita: BookingRow, cancelled: boolean) => {
+    const settings = await getSettings(organizationId);
+    const [dicha] = await describeCitas(organizationId, [cita], settings, now);
+    return { cancelled, booking: { id: cita.id, ...dicha! } };
+  };
+
+  if (!confirmada) {
+    const cita = await elegirCita(await porVenir(), {
+      organizationId,
+      paraQuien: input.paraQuien,
+      contactId: conv.contactId,
+      now,
+    });
+    return responde(cita, false);
+  }
+
+  const cita = await getOwnBooking(organizationId, confirmada.bookingId);
+  // La de otro cliente, o la de otra prueba, no existe para esta conversación.
+  if (
+    cita.kind !== "session" ||
+    cita.contactId !== conv.contactId ||
+    cita.isTest !== conv.isTest ||
+    (conv.isTest && cita.conversationId !== conversationId)
+  ) {
+    throw new BookingError("not_found", "Cita no encontrada");
+  }
+  const acordada = new Date(confirmada.startUtc);
+  if (cita.status === "cancelada" && cita.scheduledAt.getTime() === acordada.getTime()) {
+    return responde(cita, true);
+  }
+
+  // Todo en el UPDATE: lo que el equipo haya cambiado desde la lectura cuenta.
+  const [cancelada] = await getDb()
+    .update(schema.booking)
+    .set({
+      status: "cancelada",
+      notes: notasDeCancelada(cita.notes),
+      updatedAt: new Date(),
+    })
+    .where(
+      scoped(
+        schema.booking.organizationId,
+        organizationId,
+        and(
+          eq(schema.booking.id, cita.id),
+          eq(schema.booking.status, "agendada"),
+          eq(schema.booking.scheduledAt, acordada),
+          gte(schema.booking.scheduledAt, now)
+        )
+      )
+    )
+    .returning();
+  if (!cancelada) {
+    throw new BookingError(
+      "booking_changed",
+      "La cita cambió o ya empezó; no se canceló",
+      [],
+      await describeCitas(
+        organizationId,
+        await porVenir(),
+        await getSettings(organizationId),
+        now
+      )
+    );
+  }
+
+  // Un «sí» de más no debe apartar un horario que se ofreció antes.
+  await clearOffers(organizationId, conversationId).catch(() => {});
+  await despuesDeCancelar(cancelada);
+  return responde(cancelada, true);
+}
+
+async function conversacionDe(
+  organizationId: string,
+  conversationId: string
+): Promise<{ contactId: string; isTest: boolean }> {
+  const [conv] = await getDb()
+    .select({
+      contactId: schema.conversation.contactId,
+      isTest: schema.conversation.isTest,
+    })
+    .from(schema.conversation)
+    .where(
+      scoped(
+        schema.conversation.organizationId,
+        organizationId,
+        eq(schema.conversation.id, conversationId)
+      )
+    )
+    .limit(1);
+  if (!conv) throw new BookingError("not_found", "Conversación no encontrada");
+  return conv;
+}
+
+/** La cita de la que se habla. Si no queda claro cuál es, no se adivina. */
+async function elegirCita(
+  suyas: BookingRow[],
+  input: {
+    organizationId: string;
+    contactId: string;
+    paraQuien?: string | null;
+    now: Date;
+  }
+): Promise<BookingRow> {
+  if (suyas.length === 0) {
+    throw new BookingError("not_found", "No hay una cita por venir");
+  }
+  let candidatas = suyas;
+  if (input.paraQuien) {
+    const nombre = await getContactName(input.organizationId, input.contactId);
+    const persona = clavePersona(input.paraQuien, nombre);
+    candidatas = suyas.filter((c) => personaDe(c, nombre) === persona);
+  }
+  const elegida = candidatas.length === 1 ? candidatas[0] : undefined;
+  if (elegida) return elegida;
+  throw new BookingError(
+    "which_booking",
+    "No queda claro cuál cita; no se cambió ninguna",
+    [],
+    await describeCitas(
+      input.organizationId,
+      suyas,
+      await getSettings(input.organizationId),
+      input.now
+    )
+  );
 }
 
 /** Más que suficientes para una familia; solo acota la lectura. */
@@ -619,13 +737,16 @@ export async function cancelBooking(input: {
     .update(schema.booking)
     .set({ status: "cancelada", updatedAt: new Date() })
     .where(eq(schema.booking.id, booking.id));
+  await despuesDeCancelar(booking);
+}
 
-  const settings = await getSettings(input.organizationId);
+async function despuesDeCancelar(booking: BookingRow): Promise<void> {
+  const settings = await getSettings(booking.organizationId);
   await withConnector(booking, settings, async (conn, externalRef) => {
     await conn.deleteMeeting(externalRef);
   });
 
-  publish(input.organizationId, {
+  publish(booking.organizationId, {
     type: "booking.updated",
     data: { bookingId: booking.id },
   });

@@ -189,6 +189,19 @@
         }
       }
     },
+    "/api/bot/bookings/cancel": {
+      "post": {
+        "summary": "Cancelar una cita por venir (con la agenda encendida)",
+        "description": "Dos pasos. Sin `confirmed` dice cuál sería (`cancelled: false`) y no cambia nada: con esos datos, pregúntale al cliente. Cuando acepte, repite con `confirmed` (el `id` y el `startUtc` que devolvió) y la cancela. Repetirlo no falla. El contexto trae `booking.canCancel: true` si este CRM lo permite, y después la cita en `booking.lastClosed` con `cancelledBy: \"agente\"`.",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "required": ["conversationId"], "properties": { "conversationId": { "type": "string" }, "paraQuien": { "type": ["string", "null"], "maxLength": 60, "description": "Cuál, por persona. Obligatorio si hay más de una por venir." }, "confirmed": { "type": ["object", "null"], "required": ["bookingId", "startUtc"], "properties": { "bookingId": { "type": "string" }, "startUtc": { "type": "string", "format": "date-time" } } } } } } } },
+        "responses": {
+          "200": { "description": "Cuál sería, o la que se canceló", "content": { "application/json": { "schema": { "type": "object", "required": ["cancelled", "booking"], "properties": { "cancelled": { "type": "boolean" }, "booking": { "type": "object", "required": ["id", "startUtc", "label", "paraQuien"], "properties": { "id": { "type": "string" }, "startUtc": { "type": "string", "format": "date-time" }, "label": { "type": "string" }, "paraQuien": { "type": ["string", "null"] } } } } } } } },
+          "404": { "description": "Sin agenda (vacío), o no hay cita que cancelar." },
+          "409": { "description": "No se canceló nada. `which_booking`: tiene varias y no queda claro cuál. `booking_changed`: la cita cambió o ya empezó. Los dos pueden traer `bookings`, sus citas por venir.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } } },
+          "422": { "$ref": "#/components/responses/Invalido" }
+        }
+      }
+    },
     "/api/bot/openapi.json": {
       "get": {
         "summary": "Este documento",

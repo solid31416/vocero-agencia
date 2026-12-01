@@ -4,6 +4,7 @@ import {
   citasParaContexto,
   type FilaCita,
 } from "@/server/agenda/context";
+import { notasDeCancelada } from "@/server/barberia/cancelacion";
 
 /**
  * 015 — Las citas del contacto en el contexto de un cerebro externo
@@ -146,9 +147,18 @@ describe("qué citas salen", () => {
       id: "bk_1",
       status: "cancelada",
       closedAt: "2026-09-14T22:00:00.000Z",
-      // En la raíz solo el equipo cancela: por /api/bot/* no existe cancelar.
       cancelledBy: "equipo",
     });
+  });
+
+  it("la que canceló el agente no se le achaca al equipo, y dice de quién era", () => {
+    const cancelada = cita({
+      status: "cancelada",
+      updatedAt: new Date("2026-09-14T22:00:00.000Z"),
+      notes: notasDeCancelada("Para: hijo"),
+    });
+    const r = citasEnContexto([cancelada], TZ, LUNES_1704);
+    expect(r.lastClosed).toMatchObject({ cancelledBy: "agente", paraQuien: "hijo" });
   });
 
   it("`lastClosed` es la cerrada MÁS RECIENTE, y no lleva enlace: ya no sirve", () => {
@@ -257,6 +267,8 @@ describe("citasParaContexto", () => {
     const r = await citasParaContexto("org_1", "ct_1", LUNES_1704);
     expect(r?.timezone).toBe("America/Bogota");
     expect(r?.next?.id).toBe("bk_real");
+    // Barbería: sin este dato, Nea no le enseña al modelo a cancelar.
+    expect(r?.canCancel).toBe(true);
     // 15:00Z es 10:00 en Bogotá (UTC-5).
     expect(r?.next?.label).toBe("miércoles, 16 de septiembre, 10:00");
     vi.unstubAllEnvs();

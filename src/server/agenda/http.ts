@@ -48,6 +48,7 @@ export function bookingErrorStatus(code: BookingError["code"]): number {
     case "slot_not_offered":
     case "already_booked":
     case "which_booking":
+    case "booking_changed":
     case "offer_not_seen":
       return 409;
   }

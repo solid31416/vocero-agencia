@@ -1,7 +1,6 @@
 import { z } from "zod";
-import { apiError, parseBody } from "@/lib/api";
-import { requireBotKey, resolveInstanceOrg } from "@/server/bot/auth";
-import { agendaDisabledResponse, agendaEnabled } from "@/server/agenda/flag";
+import { parseBody } from "@/lib/api";
+import { guardAgendaDelBot } from "@/server/agenda/bot-guard";
 import {
   createSessionBooking,
   rescheduleForConversation,
@@ -45,7 +44,7 @@ const rescheduleSchema = z.object({
 });
 
 export async function POST(req: Request) {
-  const gate = await guard(req);
+  const gate = await guardAgendaDelBot(req);
   if ("response" in gate) return gate.response;
 
   const body = await parseBody(req, createSchema);
@@ -70,7 +69,7 @@ export async function POST(req: Request) {
 }
 
 export async function PATCH(req: Request) {
-  const gate = await guard(req);
+  const gate = await guardAgendaDelBot(req);
   if ("response" in gate) return gate.response;
 
   const body = await parseBody(req, rescheduleSchema);
@@ -91,21 +90,5 @@ export async function PATCH(req: Request) {
   }
 }
 
-/* Cancelar NO existe por esta superficie a propósito: esa decisión es del
- * dueño del negocio, no del agente. El camino es el handoff. */
-
-type Gate = { organizationId: string } | { response: Response };
-
-async function guard(req: Request): Promise<Gate> {
-  if (!agendaEnabled()) return { response: agendaDisabledResponse() };
-  const denied = requireBotKey(req);
-  if (denied) return { response: denied };
-  const organizationId = await resolveInstanceOrg();
-  if (!organizationId) {
-    return {
-      response: apiError(409, "no_org", "La instancia aún no tiene organización"),
-    };
-  }
-  return { organizationId };
-}
+/* Cancelar va en dos pasos: `./cancel/route.ts`. */
 

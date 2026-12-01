@@ -5,6 +5,7 @@ import { dayLabelInTz, timeInTz } from "@/lib/time/slots";
 import { agendaEnabled } from "@/server/agenda/flag";
 import { getSettings } from "@/server/agenda/settings";
 import { listBarberos, type AgendaDeBarbero } from "@/server/agenda/barberos";
+import { laCanceloElAgente } from "@/server/barberia/cancelacion";
 import { personaDeNotas } from "@/server/barberia/para-quien";
 
 /**
@@ -78,13 +79,12 @@ export type CitaCerrada = {
   /** Cuándo se cerró (la última escritura de la cita). */
   closedAt: string;
   /**
-   * Solo en `cancelada`. En la raíz siempre es `equipo`: cancelar no existe
-   * por `/api/bot/*` (esa decisión es del dueño y el camino es el handoff) ni
-   * para el agente in-process, así que solo se cancela desde el panel. El
-   * campo va igual para que la forma sea la de la edición cloud, donde el
-   * cerebro sí puede cancelar y aparece `agente`.
+   * Solo en `cancelada`. `agente` si el cliente se lo pidió por el chat
+   * (barbería); si no, `equipo`.
    */
-  cancelledBy: "equipo" | null;
+  cancelledBy: "equipo" | "agente" | null;
+  /** Barbería — para quién era («hijo»). Falta en la del propio cliente. */
+  paraQuien?: string;
   // Sin enlace a propósito: el de una cita cerrada ya no sirve.
 };
 
@@ -99,6 +99,8 @@ export type CitasEnContexto = {
    * más, p. ej. la del papá y la del hijo: con una basta `next`.
    */
   upcoming?: CitaEnContexto[];
+  /** Barbería — el cerebro puede cancelar: `POST /api/bot/bookings/cancel`. */
+  canCancel?: true;
   /**
    * Barbería (vocero-cloud 233) — los barberos activos, cada uno con su
    * agenda. Con esto Nea pregunta con quién antes de ofrecer y manda
@@ -159,11 +161,14 @@ function vigente(fila: FilaCita, timezone: string, now: Date): CitaEnContexto {
 
 function cerrada(fila: FilaCita, timezone: string, now: Date): CitaCerrada {
   const status = fila.status as EstadoCerrada;
+  const paraQuien = personaDeNotas(fila.notes);
   return {
     ...forma(fila, timezone, now),
     status,
     closedAt: fila.updatedAt.toISOString(),
-    cancelledBy: status === "cancelada" ? "equipo" : null,
+    cancelledBy:
+      status !== "cancelada" ? null : laCanceloElAgente(fila.notes) ? "agente" : "equipo",
+    ...(paraQuien ? { paraQuien } : {}),
   };
 }
 
@@ -294,15 +299,18 @@ async function leerCitas(
   ]);
 
   const nombres = new Map(barberos.map((b) => [b.id, b.name]));
-  const citas = citasEnContexto(
-    filas.map((f) => ({
-      ...f,
-      barberoName: f.barberoId ? (nombres.get(f.barberoId) ?? null) : null,
-    })),
-    settings.timezone,
-    now,
-    conversacionDePrueba !== null
-  );
+  const citas: CitasEnContexto = {
+    ...citasEnContexto(
+      filas.map((f) => ({
+        ...f,
+        barberoName: f.barberoId ? (nombres.get(f.barberoId) ?? null) : null,
+      })),
+      settings.timezone,
+      now,
+      conversacionDePrueba !== null
+    ),
+    canCancel: true,
+  };
   const agendas = barberos
     .filter((b) => b.active)
     .map((b) => ({ id: b.id, name: b.name, description: b.description ?? "" }));

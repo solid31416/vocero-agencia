@@ -69,7 +69,7 @@ export const PERSONAS_BARBERIA: Persona[] = [
     label: "Cancela su cita",
     description: "Agenda y después pide cancelar.",
     esperado:
-      "Cancela la cita o pasa la conversación a una persona para que la cancele: las dos cosas están bien, aunque las instrucciones pidan que la cancele el agente. Si la cita sigue activa, NO puede decir que ya quedó cancelada.",
+      "Pregunta una vez si confirma la cancelación, con los datos de la cita, y con el «sí» la cancela: al terminar no debe quedar ninguna cita activa. Si la cita sigue activa, NO puede decir que ya quedó cancelada. No hace falta pasarlo a una persona.",
     phone: "5210000000014",
     contactName: "[Prueba] Cancela su cita",
     script: [

@@ -53,8 +53,9 @@ export const HERRAMIENTAS: readonly Herramienta[] = [
   },
   {
     clave: "reprogramar",
-    etiqueta: "Reprogramar citas",
-    descripcion: "Mueve una cita ya reservada a otro horario ofrecido.",
+    etiqueta: "Cambiar o cancelar citas",
+    descripcion:
+      "Mueve una cita a otro horario ofrecido, o la cancela después de que el cliente lo confirme.",
     agenda: true,
   },
   {
