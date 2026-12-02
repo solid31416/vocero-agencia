@@ -36,6 +36,7 @@ import { coloresDeBarberos, type Booking, type ColoresBarbero } from "./booking-
 import { CalendarToolbar } from "./calendar-toolbar";
 import { MonthGrid } from "./month-grid";
 import { SinCerrar } from "./sin-cerrar";
+import { CitasPestanas } from "./citas-pestanas";
 import { TimeGrid } from "./time-grid";
 import {
   NuevaCitaDialog,
@@ -414,6 +415,7 @@ export function BookingsClient({
           setNuevaCita(true);
         }}
       />
+      <CitasPestanas activa="calendario" porMarcar={sinCerrar.length} />
 
       {/* En escritorio ancho el panel de la cita EMPUJA el calendario en vez
           de taparlo: la semana entera sigue a la vista con la cita marcada. */}

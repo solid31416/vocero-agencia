@@ -27,6 +27,8 @@ export type NavItem = {
   icon: LucideIcon;
   /** Muestra el contador de no leídos (solo la Bandeja). */
   badge?: boolean;
+  /** Barbería — muestra cuántas citas faltan por marcar (solo Citas). */
+  porMarcar?: boolean;
 };
 
 export type NavGroup = {
@@ -61,7 +63,7 @@ export function appNavGroups({
   const trabajo: NavItem[] = [
     { href: "/inbox", label: "Bandeja", icon: Inbox, badge: true },
   ];
-  if (agenda) trabajo.push({ href: "/bookings", label: "Citas", icon: CalendarDays });
+  if (agenda) trabajo.push({ href: "/bookings", label: "Citas", icon: CalendarDays, porMarcar: true });
   trabajo.push({ href: "/contacts", label: "Clientes", icon: Users });
 
   const agente: NavItem[] = [];

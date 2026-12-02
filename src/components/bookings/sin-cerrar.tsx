@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
+import { URL_POR_MARCAR } from "@/lib/por-marcar";
 import { longDayLabel } from "@/lib/time/calendar";
 import { dayIsoInTz } from "@/lib/time/slots";
 import { bookingTitle, type Booking } from "./booking-look";
@@ -38,8 +40,11 @@ export function SinCerrar({
         {abierta && (
           <>
             <p className="mt-1 text-xs">
-              Ábrelas y marca si se hicieron o si el cliente no llegó. Las realizadas cuentan en Clientes
-              frecuentes y en «Vuelve por tu corte».
+              Márcalas con un clic en{" "}
+              <Link href={URL_POR_MARCAR} className="font-semibold underline underline-offset-2">
+                Por marcar
+              </Link>
+              , o ábrelas aquí. Las realizadas cuentan en Clientes frecuentes y en «Vuelve por tu corte».
             </p>
             <ul className="mt-2 max-h-40 space-y-1 overflow-y-auto">
               {citas.map((b) => (

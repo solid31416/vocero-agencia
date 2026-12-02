@@ -1,6 +1,7 @@
 import { asc, desc, eq, gte, lt } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
 import { scoped } from "@/lib/db/tenant";
+import { tocaMarcar } from "@/lib/por-marcar";
 import type { DateRange } from "@/lib/time/calendar";
 import { addDaysISO, partsInTz, zonedWallClockToUtc } from "@/lib/time/slots";
 import { getSettings, type CalendarSettings } from "@/server/agenda/settings";
@@ -133,9 +134,10 @@ const SIN_CERRAR_DIAS = 60;
 export const SIN_CERRAR_LIMIT = 50;
 
 /**
- * Barbería — las citas reales que ya terminaron y siguen «agendada», de la más
- * reciente a la más vieja. Sin marcarlas, el cliente no cuenta en Frecuentes
- * ni en «Vuelve por tu corte».
+ * Barbería — las citas reales que ya pasaron su hora (más la espera de
+ * `ESPERA_POR_MARCAR_MIN`) y siguen «agendada», de la más reciente a la más
+ * vieja: la pestaña «Por marcar». Sin marcarlas, el cliente no cuenta en
+ * Frecuentes ni en «Vuelve por tu corte».
  */
 export async function listBookingsSinCerrar(
   organizationId: string,
@@ -158,8 +160,8 @@ export async function listBookingsSinCerrar(
     .orderBy(desc(b.scheduledAt))
     .limit(SIN_CERRAR_LIMIT);
   return rows
-    // Que ya haya terminado, no solo empezado.
-    .filter((r) => r.booking.scheduledAt.getTime() + r.booking.durationMinutes * 60_000 <= now.getTime())
+    // Su hora más la espera (por si llega tarde): desde ahí se puede marcar.
+    .filter((r) => tocaMarcar(r.booking.scheduledAt.getTime(), now.getTime()))
     .map((r) => toListItem(r, settings.timezone));
 }
 

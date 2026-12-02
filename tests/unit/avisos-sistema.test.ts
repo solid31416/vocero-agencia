@@ -52,6 +52,9 @@ describe("056 — qué dice", () => {
     expect(urlDeConversacion("cv_abc-1")).toBe("/inbox?conversation=cv_abc-1");
     expect(urlDeAvisoSegura("/inbox?conversation=cv_abc-1")).toBe("/inbox?conversation=cv_abc-1");
     expect(urlDeAvisoSegura("/inbox")).toBe("/inbox");
+    // Barbería — el aviso de una cita por marcar abre esa pestaña.
+    expect(urlDeAvisoSegura("/bookings/por-marcar")).toBe("/bookings/por-marcar");
+    expect(urlDeAvisoSegura("/bookings/por-marcar?x=1")).toBeNull();
     expect(urlDeAvisoSegura("https://otro.sitio/inbox")).toBeNull();
     expect(urlDeAvisoSegura("//otro.sitio")).toBeNull();
     expect(urlDeAvisoSegura("/settings")).toBeNull();

@@ -42,6 +42,7 @@ import {
   urlDeConversacion,
 } from "@/lib/avisos-sistema";
 import { appIconHref } from "@/lib/pwa";
+import { URL_POR_MARCAR } from "@/lib/por-marcar";
 import { BrandLogo } from "@/components/brand-mark";
 import {
   BUILD_COMMIT,
@@ -154,6 +155,40 @@ export function AppNav({
     return () => clearInterval(t);
   }, [refetchUnread]);
 
+  // Barbería — cuántas citas faltan por marcar (Citas → «Por marcar»). Una
+  // cita entra a esa lista por la hora, sin evento que lo diga, así que se
+  // relee cada minuto; si llega una nueva, avisa como un mensaje nuevo.
+  const [porMarcar, setPorMarcar] = useState(0);
+  const citasVistas = useRef<Set<string> | null>(null);
+  const pedirPorMarcar = useCallback(async () => {
+    if (!agenda) return;
+    const res = await fetch("/api/bookings/sin-cerrar").catch(() => null);
+    if (!res?.ok) return;
+    const { bookings } = (await res.json()) as {
+      bookings: { id: string; time: string; contact: { name: string } | null }[];
+    };
+    setPorMarcar(bookings.length);
+    const vistas = citasVistas.current;
+    citasVistas.current = new Set(bookings.map((b) => b.id));
+    // La primera lectura no avisa: lo que ya estaba se ve en el contador.
+    if (!vistas || !sonidoActivado() || permisoAvisos() !== "granted") return;
+    for (const b of bookings.filter((x) => !vistas.has(x.id))) {
+      void mostrarAvisoSistema({
+        titulo: "Cita por marcar",
+        cuerpo: `${b.contact?.name.trim() || "Cliente"}, ${b.time}: ¿asistió?`,
+        tag: `por-marcar-${b.id}`,
+        url: URL_POR_MARCAR,
+        icono: appIconHref(branding, 192),
+        alAbrir: (url) => router.push(url),
+      });
+    }
+  }, [agenda, branding, router]);
+  useEffect(() => {
+    void pedirPorMarcar();
+    const t = setInterval(() => void pedirPorMarcar(), 60_000);
+    return () => clearInterval(t);
+  }, [pedirPorMarcar]);
+
   useDesbloquearAudio();
   useTituloNoLeidos(chats);
 
@@ -202,9 +237,14 @@ export function AppNav({
       }
     },
     onConversationUpdated: () => void refetchUnread(),
+    // Barbería — marcar (o deshacer) una cita cambia el contador de «Por marcar».
+    onBookingUpdated: () => void pedirPorMarcar(),
     // 077: tras un corte, lo que pasó mientras tanto (alguien contestó, otro
     // cliente escribió) cambia quién espera.
-    onReconnect: () => void refetchUnread(),
+    onReconnect: () => {
+      void refetchUnread();
+      void pedirPorMarcar();
+    },
   });
 
   const version = commit ?? { commit: BUILD_COMMIT, verified: BUILD_COMMIT !== "" };
@@ -230,6 +270,14 @@ export function AppNav({
         {item.badge && unread > 0 && (
           <span className="flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-brand px-1.5 text-[10.5px] font-bold text-brand-fg">
             {unread}
+          </span>
+        )}
+        {item.porMarcar && porMarcar > 0 && (
+          <span
+            title="Citas por marcar"
+            className="flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-warning-tint px-1.5 text-[10.5px] font-bold text-warning-text"
+          >
+            {porMarcar > 99 ? "99+" : porMarcar}
           </span>
         )}
       </Link>
@@ -283,6 +331,7 @@ export function AppNav({
       groups={groups}
       pathname={pathname}
       unread={unread}
+      porMarcar={porMarcar}
       userName={userName}
       role={role}
       apariencia={apariencia}
@@ -409,6 +458,7 @@ function Riel({
   groups,
   pathname,
   unread,
+  porMarcar,
   userName,
   role,
   apariencia,
@@ -421,6 +471,7 @@ function Riel({
   groups: ReturnType<typeof appNavGroups>;
   pathname: string;
   unread: number;
+  porMarcar: number;
   userName: string;
   role: string;
   apariencia: Apariencia;
@@ -468,6 +519,14 @@ function Riel({
         {item.badge && unread > 0 && (
           <span className="absolute -right-1 -top-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-brand px-1 text-[10px] font-bold text-brand-fg">
             {unread > 99 ? "99+" : unread}
+          </span>
+        )}
+        {item.porMarcar && porMarcar > 0 && (
+          <span
+            title="Citas por marcar"
+            className="absolute -right-1 -top-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-warning-tint px-1 text-[10px] font-bold text-warning-text"
+          >
+            {porMarcar > 99 ? "99+" : porMarcar}
           </span>
         )}
       </Link>
