@@ -15,6 +15,8 @@ import {
   Sparkles,
 } from "lucide-react";
 import type { TemplateDto } from "@/lib/types";
+import { PLANTILLA_SUGERIDA as PLANTILLA_RECORDATORIO } from "@/lib/recordatorios";
+import { PLANTILLA_SUGERIDA as PLANTILLA_VUELVE } from "@/lib/vuelve";
 import {
   countVariables,
   renderBody,
@@ -59,7 +61,13 @@ const CATEGORY: Record<Category, { label: string; description: string }> = {
   },
 };
 
-/** Puntos de partida: rellenan el formulario, el dueño los ajusta a su negocio. */
+/**
+ * Barbería — puntos de partida: rellenan el formulario, el dueño los ajusta a
+ * su negocio. Los dos primeros son los que usan los avisos automáticos
+ * (pestaña «Avisos automáticos»), con su mismo texto sugerido. Lo que cambia
+ * de una barbería a otra (descuento, regalo, enlace) va en una variable: no se
+ * inventa aquí.
+ */
 const STARTERS: {
   title: string;
   name: string;
@@ -68,25 +76,67 @@ const STARTERS: {
   examples: string[];
 }[] = [
   {
-    title: "Seguimiento de cotización",
-    name: "seguimiento_cotizacion",
-    category: "UTILITY",
-    body: "Hola {{1}}, te escribo para dar seguimiento a la cotización que te enviamos. ¿Tienes alguna duda o quieres que la revisemos juntos?",
-    examples: ["Ana"],
-  },
-  {
     title: "Recordatorio de cita",
     name: "recordatorio_cita",
     category: "UTILITY",
-    body: "Hola {{1}}, te recordamos tu cita del {{2}} a las {{3}}. Si necesitas cambiarla, responde a este mensaje.",
-    examples: ["Ana", "martes 14 de octubre", "10:30"],
+    body: PLANTILLA_RECORDATORIO,
+    examples: ["Luis", "martes 14 de octubre", "10:30 am"],
   },
   {
-    title: "Retomar la conversación",
-    name: "retomar_conversacion",
+    title: "Vuelve por tu corte",
+    name: "vuelve_por_tu_corte",
     category: "MARKETING",
-    body: "Hola {{1}}, ¿sigues interesado en {{2}}? Esta semana tenemos lugares disponibles. Responde a este mensaje y te ayudamos.",
-    examples: ["Ana", "la limpieza dental"],
+    body: PLANTILLA_VUELVE,
+    examples: ["Luis", "4"],
+  },
+  {
+    title: "Te extrañamos (con promoción)",
+    name: "te_extranamos_promo",
+    category: "MARKETING",
+    body: "Hola {{1}} 💈 hace rato que no te vemos por la barbería. Esta semana tienes {{2}} en tu corte. ¿Te apartamos un lugar? Contesta este mensaje.",
+    examples: ["Luis", "15% de descuento"],
+  },
+  {
+    title: "Lugares libres hoy",
+    name: "lugares_libres_hoy",
+    category: "MARKETING",
+    body: "Hola {{1}} 💈 hoy nos quedan lugares libres en la barbería. Si quieres tu corte, contesta este mensaje y te apartamos uno.",
+    examples: ["Luis"],
+  },
+  {
+    title: "Faltó a su cita",
+    name: "falto_a_su_cita",
+    category: "UTILITY",
+    body: "Hola {{1}}, no alcanzaste a llegar a tu cita del {{2}}. ¿Te buscamos otro horario? Contesta este mensaje y te ayudamos.",
+    examples: ["Luis", "martes 14 de octubre"],
+  },
+  {
+    title: "Cumpleaños",
+    name: "cumpleanos",
+    category: "MARKETING",
+    body: "¡Feliz cumpleaños, {{1}}! 🎂 Este mes tu corte lleva {{2}} de regalo. Contesta este mensaje para apartar tu lugar.",
+    examples: ["Luis", "la barba"],
+  },
+  {
+    title: "Gracias y reseña",
+    name: "gracias_resena",
+    category: "MARKETING",
+    body: "Gracias por tu visita, {{1}} 🙌 Si te gustó tu corte, nos ayudaría mucho tu reseña en Google: {{2}} ¡Te esperamos pronto!",
+    examples: ["Luis", "https://g.page/r/tu-barberia/review"],
+  },
+  {
+    title: "Recomienda a un amigo",
+    name: "recomienda_amigo",
+    category: "MARKETING",
+    body: "Hola {{1}} 💈 trae a un amigo a la barbería y los dos tienen {{2}} en su siguiente corte. Contesta este mensaje para apartar.",
+    examples: ["Luis", "$50 de descuento"],
+  },
+  {
+    title: "Aviso de horario",
+    name: "aviso_horario",
+    category: "UTILITY",
+    body: "Hola {{1}}, te avisamos que la barbería {{2}}. Si pensabas venir, contesta este mensaje y te buscamos horario.",
+    examples: ["Luis", "estará cerrada el lunes 16 de diciembre"],
   },
 ];
 
@@ -437,7 +487,7 @@ function CreateForm({
             <Label htmlFor="tpl-name">Nombre interno</Label>
             <Input
               id="tpl-name"
-              placeholder="seguimiento_cotizacion"
+              placeholder="vuelve_por_tu_corte"
               value={name}
               onChange={(e) => setName(normalizeName(e.target.value))}
               maxLength={60}

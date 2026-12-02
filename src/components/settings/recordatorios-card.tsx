@@ -27,7 +27,7 @@ import {
 
 /**
  * Módulo de la agencia (Treviño AI) — Recordatorios de cita, en Ajustes →
- * Agenda. Cuándo se avisa (uno o varios: días, horas o minutos antes), qué se
+ * Plantillas → Avisos automáticos. Cuándo se avisa (uno o varios: días, horas o minutos antes), qué se
  * dice, con qué plantilla si la ventana de 24 h está cerrada, y los últimos
  * avisos que salieron.
  */

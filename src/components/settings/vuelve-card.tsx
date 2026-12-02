@@ -24,8 +24,8 @@ import {
 } from "@/lib/vuelve";
 
 /**
- * Barbería — «Vuelve por tu corte», en Ajustes → Agenda. A las cuántas semanas
- * de su último corte se le escribe al cliente, qué se le dice, con qué
+ * Barbería — «Vuelve por tu corte», en Ajustes → Plantillas → Avisos
+ * automáticos. A las cuántas semanas de su último corte se le escribe al cliente, qué se le dice, con qué
  * plantilla si la ventana de 24 h está cerrada, y los últimos avisos.
  */
 
