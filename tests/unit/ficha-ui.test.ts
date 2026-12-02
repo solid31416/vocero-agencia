@@ -18,6 +18,9 @@ describe("fichaLabel", () => {
     expect(fichaLabel("m2")).toBe("M2");
     expect(fichaLabel("__")).toBe("__");
     expect(fichaLabel("ZONA")).toBe("Zona");
+    // Barbería — lo que guarda el agente, dicho como el dueño.
+    expect(fichaLabel("cabello_cada_semanas")).toBe("Cabello: cada cuántas semanas");
+    expect(fichaLabel("barba_cada_semanas")).toBe("Barba: cada cuántas semanas");
   });
 });
 

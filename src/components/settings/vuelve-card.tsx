@@ -101,9 +101,11 @@ export function VuelveCard() {
               <Scissors className="h-4 w-4 text-primary" aria-hidden /> Vuelve por tu corte
             </CardTitle>
             <CardDescription>
-              Cuando se cumplen las semanas desde su último corte, le escribimos al cliente para que
-              aparte su siguiente lugar. No a quien ya tiene cita apartada. Solo cuentan las citas
-              marcadas como realizadas, y solo escribe de {DESDE_LAS}:00 a {HASTA_LAS}:00.
+              Cuando le toca su siguiente corte, le escribimos al cliente para que aparte lugar. Cada
+              cliente tiene su tiempo: lo que él dijo (cabello o barba, en su ficha); si no, cada
+              cuánto viene (con 3 visitas o más); si no, las semanas de abajo. No a quien ya tiene
+              cita apartada. Solo cuentan las citas marcadas como realizadas, y solo escribe de{" "}
+              {DESDE_LAS}:00 a {HASTA_LAS}:00.
             </CardDescription>
           </div>
           <Switch
@@ -116,7 +118,7 @@ export function VuelveCard() {
       </CardHeader>
       <CardContent className="space-y-5">
         <div className="flex flex-wrap items-center gap-2">
-          <Label htmlFor="vuelve-semanas">Escribirle a las</Label>
+          <Label htmlFor="vuelve-semanas">Si no sabemos su tiempo, escribirle a las</Label>
           <Input
             id="vuelve-semanas"
             type="number"

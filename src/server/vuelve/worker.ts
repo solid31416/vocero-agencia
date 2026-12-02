@@ -5,8 +5,10 @@ import {
   armarTexto,
   armarVariables,
   esHoraDeEscribir,
+  MIN_SEMANAS,
   primerNombre,
   rangoDeCortes,
+  semanasDelCliente,
   tocaVolver,
   type ConfigVuelve,
 } from "@/lib/vuelve";
@@ -27,6 +29,8 @@ import { apartarEnvio, cerrarEnvio, configsActivas } from "./store";
  * escribe por su conversación de WhatsApp.
  *
  * - Solo cuenta como corte una cita marcada como realizada.
+ * - El plazo es de cada cliente (`semanasDelCliente`): lo que dijo en su
+ *   ficha, si no lo que se aprende de sus visitas, si no el general.
  * - Solo escribe de 10:00 a 20:00, hora del negocio; lo demás espera.
  * - «Último»: ninguna cita activa (agendada o realizada) después de ese corte.
  *   Eso también excluye a quien ya tiene su siguiente cita apartada.
@@ -39,6 +43,8 @@ import { apartarEnvio, cerrarEnvio, configsActivas } from "./store";
  */
 
 const INTERVALO_MS = 15 * 60_000;
+/** Cuántos días de visitas se miran para el ritmo de cada cliente. */
+const HISTORIAL_DIAS = 365;
 const ACTIVAS = ["agendada", "realizada"] as const;
 
 type Estado = { timer: ReturnType<typeof setInterval> | null; corriendo: boolean };
@@ -89,13 +95,16 @@ async function revisarOrganizacion(organizationId: string, config: ConfigVuelve,
     .limit(1);
   if (!esHoraDeEscribir(ahora, ajustes?.timezone ?? "America/Mexico_City")) return 0;
 
-  const { desde, hasta } = rangoDeCortes(ahora, config.semanas);
+  // Cada cliente tiene su plazo (lo que dijo, o lo que se aprende de sus
+  // visitas), así que se traen sus cortes del último año y se decide aquí.
+  const { desde, hasta } = rangoDeCortes(ahora, MIN_SEMANAS, HISTORIAL_DIAS);
 
   const cortes = await db
     .select({
       contactId: schema.booking.contactId,
       corteEn: schema.booking.scheduledAt,
       contacto: schema.contact.name,
+      ficha: schema.contact.ficha,
       barbero: schema.barbero.name,
       servicio: schema.servicio.name,
     })
@@ -118,17 +127,25 @@ async function revisarOrganizacion(organizationId: string, config: ConfigVuelve,
     .orderBy(desc(schema.booking.scheduledAt));
   if (!cortes.length) return 0;
 
-  let enviados = 0;
-  const vistos = new Set<string>();
+  // Las visitas de cada cliente, de la más reciente a la más vieja.
+  const porCliente = new Map<string, typeof cortes>();
   for (const c of cortes) {
-    const contactId = c.contactId!;
-    if (vistos.has(contactId)) continue; // el más reciente ya decidió
-    vistos.add(contactId);
+    const lista = porCliente.get(c.contactId!) ?? [];
+    lista.push(c);
+    porCliente.set(c.contactId!, lista);
+  }
 
-    const despues = await citaDespues(organizationId, contactId, c.corteEn);
-    if (!tocaVolver(ahora, c.corteEn, config.semanas, { citaPorVenir: despues, yaSeLeEscribio: false })) {
-      continue;
-    }
+  let enviados = 0;
+  for (const [contactId, visitas] of porCliente) {
+    const c = visitas[0]!; // su último corte
+    const { semanas } = semanasDelCliente(
+      c.ficha,
+      visitas.map((v) => v.corteEn),
+      config.semanas
+    );
+    // Primero la cuenta (sin base); la cita de después solo si ya le toca.
+    if (!tocaVolver(ahora, c.corteEn, semanas, { citaPorVenir: false, yaSeLeEscribio: false })) continue;
+    if (await citaDespues(organizationId, contactId, c.corteEn)) continue;
 
     const id = await apartarEnvio(
       { organizationId, contactId, corteEn: c.corteEn, contacto: c.contacto ?? "" },
@@ -137,7 +154,7 @@ async function revisarOrganizacion(organizationId: string, config: ConfigVuelve,
     if (!id) continue; // ya se le escribió por este corte, o todavía no toca reintentar
     const r = await mandar(organizationId, config, contactId, {
       nombre: primerNombre(c.contacto),
-      semanas: config.semanas,
+      semanas,
       barbero: c.barbero,
       servicio: c.servicio,
     });

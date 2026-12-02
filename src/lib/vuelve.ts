@@ -70,6 +70,57 @@ export type ValoresVuelve = {
   servicio?: string | null;
 };
 
+/**
+ * Barbería — cada cuánto se corta cada cliente, en su ficha. Las guarda el
+ * agente cuando el cliente lo dice (en semanas), o el dueño a mano.
+ */
+export const FICHA_CABELLO = "cabello_cada_semanas";
+export const FICHA_BARBA = "barba_cada_semanas";
+/** Visitas mínimas para aprender su ritmo (dos intervalos, no uno suelto). */
+export const VISITAS_PARA_APRENDER = 3;
+
+export type FuenteSemanas = "cliente" | "visitas" | "general";
+
+function semanasDe(valor: unknown): number | null {
+  const n = typeof valor === "number" ? valor : typeof valor === "string" ? Number(valor.trim()) : NaN;
+  if (!Number.isFinite(n)) return null;
+  const s = Math.round(n);
+  return s >= MIN_SEMANAS && s <= MAX_SEMANAS ? s : null;
+}
+
+/**
+ * A las cuántas semanas le escribimos a ESTE cliente:
+ * 1. Lo que él dijo (ficha): cabello o barba; si dijo los dos, lo que llegue antes.
+ * 2. Si no, lo que se aprende de sus visitas (la mediana entre visitas, con 3 o más).
+ * 3. Si no, las semanas generales de Ajustes.
+ */
+export function semanasDelCliente(
+  ficha: Record<string, unknown> | null | undefined,
+  visitas: readonly Date[],
+  general: number
+): { semanas: number; fuente: FuenteSemanas } {
+  const dichas = [FICHA_CABELLO, FICHA_BARBA]
+    .map((k) => semanasDe(ficha?.[k]))
+    .filter((s): s is number => s !== null);
+  if (dichas.length) return { semanas: Math.min(...dichas), fuente: "cliente" };
+
+  const fechas = [...visitas].map((d) => d.getTime()).sort((a, b) => a - b);
+  const intervalos: number[] = [];
+  for (let i = 1; i < fechas.length; i++) {
+    const dias = (fechas[i]! - fechas[i - 1]!) / DIA_MS;
+    // Corte y barba el mismo día son una sola visita.
+    if (dias >= 1) intervalos.push(dias);
+  }
+  if (intervalos.length >= VISITAS_PARA_APRENDER - 1) {
+    const o = intervalos.sort((a, b) => a - b);
+    const m = Math.floor(o.length / 2);
+    const mediana = o.length % 2 ? o[m]! : (o[m - 1]! + o[m]!) / 2;
+    const s = Math.min(MAX_SEMANAS, Math.max(MIN_SEMANAS, Math.round(mediana / 7)));
+    return { semanas: s, fuente: "visitas" };
+  }
+  return { semanas: general, fuente: "general" };
+}
+
 /** Cuándo le toca volver a quien se cortó en `ultimoCorte`. */
 export function vence(ultimoCorte: Date, semanas: number): Date {
   return new Date(ultimoCorte.getTime() + semanas * 7 * DIA_MS);

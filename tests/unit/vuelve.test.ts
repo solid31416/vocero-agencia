@@ -7,6 +7,7 @@ import {
   armarVariables,
   configSchema,
   rangoDeCortes,
+  semanasDelCliente,
   tocaVolver,
   vence,
 } from "@/lib/vuelve";
@@ -71,5 +72,39 @@ describe("configSchema", () => {
     expect(configSchema.safeParse({ semanas: 0 }).success).toBe(false);
     expect(configSchema.safeParse({ semanas: 27 }).success).toBe(false);
     expect(configSchema.safeParse({ texto: "  " }).success).toBe(false);
+  });
+});
+
+describe("semanasDelCliente (cada cliente con su tiempo)", () => {
+  const dias = (...n: number[]) => n.map((d) => new Date(corte.getTime() + d * DIA));
+
+  it("lo que dijo el cliente gana; con cabello y barba, lo que llegue antes", () => {
+    expect(semanasDelCliente({ cabello_cada_semanas: 3 }, [], 4)).toEqual({ semanas: 3, fuente: "cliente" });
+    expect(semanasDelCliente({ cabello_cada_semanas: 4, barba_cada_semanas: 2 }, [], 4)).toEqual({ semanas: 2, fuente: "cliente" });
+    // El dueño lo corrigió a mano como texto.
+    expect(semanasDelCliente({ barba_cada_semanas: " 5 " }, [], 4).semanas).toBe(5);
+    // Gana aunque sus visitas digan otra cosa.
+    expect(semanasDelCliente({ cabello_cada_semanas: 6 }, dias(0, 14, 28), 4).semanas).toBe(6);
+  });
+
+  it("un valor raro en la ficha no cuenta", () => {
+    for (const v of [0, 27, -1, "pronto", null, true]) {
+      expect(semanasDelCliente({ cabello_cada_semanas: v }, [], 4)).toEqual({ semanas: 4, fuente: "general" });
+    }
+  });
+
+  it("sin dato, aprende de 3 visitas o más (la mediana)", () => {
+    expect(semanasDelCliente(null, dias(0, 21, 42), 4)).toEqual({ semanas: 3, fuente: "visitas" });
+    expect(semanasDelCliente({}, dias(0, 14, 28, 90), 4)).toEqual({ semanas: 2, fuente: "visitas" });
+  });
+
+  it("con menos de 3 visitas usa el general; el mismo día es una sola visita", () => {
+    expect(semanasDelCliente(null, dias(0, 21), 4)).toEqual({ semanas: 4, fuente: "general" });
+    expect(semanasDelCliente(null, [corte, new Date(corte.getTime() + 3_600_000), ...dias(21)], 4).fuente).toBe("general");
+  });
+
+  it("lo aprendido se queda entre 1 y 26 semanas", () => {
+    expect(semanasDelCliente(null, dias(0, 2, 4), 4).semanas).toBe(1);
+    expect(semanasDelCliente(null, dias(0, 300, 600), 4).semanas).toBe(26);
   });
 });

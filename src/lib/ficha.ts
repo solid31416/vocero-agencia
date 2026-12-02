@@ -9,8 +9,17 @@ import type { FichaDto, FichaValue } from "./types";
  * que la busca por su nombre exacto.
  */
 
+/** Barbería — las claves que guarda el agente, dichas como las diría el dueño. */
+const NOMBRES: Record<string, string> = {
+  cabello_cada_semanas: "Cabello: cada cuántas semanas",
+  barba_cada_semanas: "Barba: cada cuántas semanas",
+  frecuencia_preguntada: "Se le preguntó cada cuánto se corta",
+};
+
 /** `dolor_principal` → `Dolor principal`. No modifica el dato, solo cómo se ve. */
 export function fichaLabel(key: string): string {
+  const nombre = NOMBRES[key];
+  if (nombre) return nombre;
   const palabras = key
     .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
     .replace(/[_-]+/g, " ")
