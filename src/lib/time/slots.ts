@@ -213,7 +213,7 @@ export function overlaps(
   );
 }
 
-/** Etiqueta legible en la zona del negocio: "mié 5 ago, 10:00". */
+/** Etiqueta legible en la zona del negocio: "mié 5 ago, 10:00 am". */
 export function labelInTz(startUtc: string, tz: string): string {
   const d = new Date(startUtc);
   if (Number.isNaN(d.getTime())) return "";
@@ -230,10 +230,10 @@ export function labelInTz(startUtc: string, tz: string): string {
   for (const p of parts) map[p.type] = p.value;
   const weekday = (map.weekday ?? "").replace(/\.$/, "");
   const month = (map.month ?? "").replace(/\.$/, "");
-  return `${weekday} ${map.day} ${month}, ${map.hour}:${map.minute}`;
+  return `${weekday} ${map.day} ${month}, ${horaParaCliente(startUtc, tz)}`;
 }
 
-/** Solo la hora en la zona del negocio: "10:00". */
+/** Solo la hora en la zona del negocio, en 24 h: "14:30". Es la del panel. */
 export function timeInTz(startUtc: string, tz: string): string {
   const d = new Date(startUtc);
   if (Number.isNaN(d.getTime())) return "";
@@ -243,6 +243,21 @@ export function timeInTz(startUtc: string, tz: string): string {
     minute: "2-digit",
     hour12: false,
   }).format(d);
+}
+
+/**
+ * Barbería — la hora como la lee el cliente, en 12 h: "9:00 am", "2:30 pm".
+ *
+ * El dueño la pidió así (dic 2026): «14:30» no es como se habla. Va sin
+ * puntos a propósito: Nea parte los textos en oraciones por el punto, y
+ * «2:30 p. m. con Toño» se cortaba en dos. El panel sigue con `timeInTz`.
+ */
+export function horaParaCliente(startUtc: string, tz: string): string {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(timeInTz(startUtc, tz));
+  if (!m) return "";
+  // Intl puede devolver "24" a medianoche en algunos entornos.
+  const h = Number(m[1]) % 24;
+  return `${h % 12 || 12}:${m[2]} ${h < 12 ? "am" : "pm"}`;
 }
 
 /**

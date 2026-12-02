@@ -2,7 +2,7 @@ import {
   addDaysISO,
   dayIsoInTz,
   dayLabelInTz,
-  timeInTz,
+  horaParaCliente,
 } from "@/lib/time/slots";
 import type { AvailableSlot } from "@/server/agenda/availability";
 
@@ -24,7 +24,7 @@ export type SpreadSlot = AvailableSlot & {
   dayIso: string;
   /** El día EN PALABRAS: "hoy miércoles 5 de agosto". */
   dayLabel: string;
-  /** Solo la hora: "10:00". */
+  /** Solo la hora, como la lee el cliente: "10:00 am". */
   time: string;
 };
 
@@ -54,7 +54,7 @@ export function spreadByDay(
         ...slot,
         dayIso,
         dayLabel: dayLabelInTz(slot.startUtc, timezone, now),
-        time: timeInTz(slot.startUtc, timezone),
+        time: horaParaCliente(slot.startUtc, timezone),
       });
     }
   }

@@ -74,7 +74,7 @@ describe("forma del error", () => {
     expect(body.error.message).toContain("ocuparse");
     // Hermano: es lo que el cliente usa para re-ofrecer sin otra ida y vuelta.
     expect(body.slots).toHaveLength(1);
-    expect(body.slots[0]!.label).toBe("mié 5 ago, 09:30");
+    expect(body.slots[0]!.label).toBe("mié 5 ago, 9:30 am");
   });
 
   it("`invalid` sale como `invalid_body`, el código que ya usa el resto de la API", async () => {

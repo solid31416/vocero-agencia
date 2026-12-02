@@ -265,7 +265,7 @@ describe("apartar", () => {
   it("con el barbero elegido, aunque la hora saliera con otro", async () => {
     const r = await reserva("POST", { startUtc: A_LAS_10, agendaId: "brb_tono" });
     expect(r.status).toBe(201);
-    expect(r.body.label).toMatch(/10:00 con Toño barber$/);
+    expect(r.body.label).toMatch(/10:00 am con Toño barber$/);
     expect(h.insertadas).toHaveLength(1);
     expect(h.insertadas[0]).toMatchObject({ barberoId: "brb_tono", source: "ai" });
   });

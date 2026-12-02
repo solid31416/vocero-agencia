@@ -6,6 +6,7 @@ import {
   isValidTimeZone,
   labelInTz,
   overlaps,
+  horaParaCliente,
   partsInTz,
   timeInTz,
   todayInTz,
@@ -192,10 +193,10 @@ describe("overlaps", () => {
 describe("etiquetas para el cliente", () => {
   it("labelInTz muestra la hora local del negocio", () => {
     const label = labelInTz("2026-08-05T15:00:00.000Z", MX);
-    expect(label).toContain("09:00");
+    expect(label).toContain("9:00 am");
     expect(label).toContain("5");
     // Mismo instante, otra zona ⇒ otra hora.
-    expect(labelInTz("2026-08-05T15:00:00.000Z", MADRID)).toContain("17:00");
+    expect(labelInTz("2026-08-05T15:00:00.000Z", MADRID)).toContain("5:00 pm");
   });
 
   it("partsInTz separa fecha, hora y día", () => {
@@ -207,6 +208,14 @@ describe("etiquetas para el cliente", () => {
 
   it("timeInTz da solo la hora local", () => {
     expect(timeInTz("2026-08-05T15:00:00.000Z", MX)).toBe("09:00");
+  });
+
+  it("horaParaCliente la da en 12 h, sin puntos", () => {
+    expect(horaParaCliente("2026-08-05T15:00:00.000Z", MX)).toBe("9:00 am");
+    expect(horaParaCliente("2026-08-05T20:30:00.000Z", MX)).toBe("2:30 pm");
+    expect(horaParaCliente("2026-08-05T18:00:00.000Z", MX)).toBe("12:00 pm");
+    expect(horaParaCliente("2026-08-05T06:30:00.000Z", MX)).toBe("12:30 am");
+    expect(horaParaCliente("no-es-fecha", MX)).toBe("");
   });
 
   it("un instante inválido degrada a vacío en vez de lanzar", () => {

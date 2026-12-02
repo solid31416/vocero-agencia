@@ -1,7 +1,7 @@
 import { eq, gte, or } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
 import { scoped } from "@/lib/db/tenant";
-import { dayLabelInTz, timeInTz } from "@/lib/time/slots";
+import { dayLabelInTz, horaParaCliente } from "@/lib/time/slots";
 import { agendaEnabled } from "@/server/agenda/flag";
 import { getSettings } from "@/server/agenda/settings";
 import { listBarberos, type AgendaDeBarbero } from "@/server/agenda/barberos";
@@ -125,7 +125,7 @@ export type FilaCita = {
   notes?: string | null;
 };
 
-/** Barbería — la cita en palabras: "hoy lunes, 14 de septiembre, 10:30 con Beto". */
+/** Barbería — la cita en palabras: "hoy lunes, 14 de septiembre, 10:30 am con Beto". */
 export function etiquetaDeCita(
   cita: { scheduledAt: Date; barberoName?: string | null },
   timezone: string,
@@ -133,7 +133,7 @@ export function etiquetaDeCita(
 ): string {
   const startUtc = cita.scheduledAt.toISOString();
   const con = cita.barberoName ? ` con ${cita.barberoName}` : "";
-  return `${dayLabelInTz(startUtc, timezone, now)}, ${timeInTz(startUtc, timezone)}${con}`;
+  return `${dayLabelInTz(startUtc, timezone, now)}, ${horaParaCliente(startUtc, timezone)}${con}`;
 }
 
 function forma(fila: FilaCita, timezone: string, now: Date) {
