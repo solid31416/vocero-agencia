@@ -55,6 +55,23 @@ describe("perfilCliente", () => {
     expect(p.estado).toBe("nuevo");
   });
 
+  it("su tiempo decidido (lo que dijo o el general) manda sobre lo observado", () => {
+    // Viene cada 3 semanas, pero dijo «cada 2»: a los 15 días ya le toca.
+    const p = perfilCliente([v(57), v(36), v(15)], AHORA, null, undefined, 14)!;
+    expect(p.cadaDias).toBe(21); // «Viene» sigue diciendo lo que se ve
+    expect(p.estado).toBe("pronto");
+    expect(perfilCliente([v(57), v(36), v(18)], AHORA, null, undefined, 14)!.estado).toBe("le_toca");
+  });
+
+  it("le toca pronto: su corte cae en los próximos 7 días (o hace muy poco)", () => {
+    expect(perfilCliente([v(15)], AHORA, null, undefined, 21)!.estado).toBe("pronto"); // nuevo, pero ya casi le toca
+    expect(perfilCliente([v(5)], AHORA, null, undefined, 21)!.estado).toBe("nuevo");
+    expect(perfilCliente([v(50), v(29), v(15)], AHORA, null, undefined, 21)!.estado).toBe("pronto");
+    expect(perfilCliente([v(50), v(29), v(13)], AHORA, null, undefined, 21)!.estado).toBe("al_dia");
+    // Con cita apartada no le toca nada.
+    expect(perfilCliente([v(50), v(29), v(15)], AHORA, new Date(AHORA.getTime() + 86_400_000), undefined, 21)!.estado).toBe("agendado");
+  });
+
   it("dos servicios el mismo día no acortan el ritmo", () => {
     const p = perfilCliente([v(42), v(21), v(21, { servicio: "Barba" })], AHORA)!;
     expect(p.cadaDias).toBe(21);
@@ -133,6 +150,6 @@ describe("ordenar y totales", () => {
     expect(ordenar(lista, "todos").map((x) => x.nombre)).toEqual(["d", "b", "a", "c"]);
   });
   it("totales por estado", () => {
-    expect(totales(lista)).toEqual({ clientes: 4, frecuentes: 2, leToca: 2, perdidos: 1, nuevos: 0 });
+    expect(totales(lista)).toEqual({ clientes: 4, frecuentes: 2, pronto: 0, leToca: 2, perdidos: 1, nuevos: 0 });
   });
 });

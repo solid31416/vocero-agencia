@@ -47,12 +47,15 @@ describe("el botón de un recordatorio viejo", () => {
   });
 });
 
-describe("«Vuelve» solo escribe de día", () => {
-  it("de 10:00 a 19:59, hora del negocio", () => {
-    expect(esHoraDeEscribir(new Date("2026-12-01T15:59:00Z"), ZONA)).toBe(false);
-    expect(esHoraDeEscribir(new Date("2026-12-01T16:00:00Z"), ZONA)).toBe(true);
-    expect(esHoraDeEscribir(new Date("2026-12-02T01:59:00Z"), ZONA)).toBe(true);
-    expect(esHoraDeEscribir(new Date("2026-12-02T02:00:00Z"), ZONA)).toBe(false);
+describe("«Vuelve» sale dos veces al día", () => {
+  it("de 10:00 a 10:59 y de 17:00 a 17:59, hora del negocio", () => {
+    expect(esHoraDeEscribir(new Date("2026-12-01T15:59:00Z"), ZONA)).toBe(false); // 9:59
+    expect(esHoraDeEscribir(new Date("2026-12-01T16:00:00Z"), ZONA)).toBe(true); // 10:00
+    expect(esHoraDeEscribir(new Date("2026-12-01T16:59:00Z"), ZONA)).toBe(true); // 10:59
+    expect(esHoraDeEscribir(new Date("2026-12-01T17:00:00Z"), ZONA)).toBe(false); // 11:00
+    expect(esHoraDeEscribir(new Date("2026-12-01T22:59:00Z"), ZONA)).toBe(false); // 16:59
+    expect(esHoraDeEscribir(new Date("2026-12-01T23:00:00Z"), ZONA)).toBe(true); // 17:00
+    expect(esHoraDeEscribir(new Date("2026-12-02T00:00:00Z"), ZONA)).toBe(false); // 18:00
   });
 });
 

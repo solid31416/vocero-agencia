@@ -31,14 +31,19 @@ export const GRACIA_DIAS = 7;
 
 const DIA_MS = 86_400_000;
 
-/** Nadie quiere publicidad de madrugada: solo sale entre estas horas del negocio. */
-export const DESDE_LAS = 10;
-export const HASTA_LAS = 20;
+/**
+ * Barbería — los avisos salen dos veces al día, a horas fijas del negocio (lo
+ * pidió el dueño, 2026-12-02): lo que toque antes de las 10 sale a las 10, y
+ * lo de después, a las 17. El revisor pasa cada 15 minutos, pero solo manda
+ * dentro de esa hora; si el servidor se reinició justo a las 10, la pasada de
+ * las 10:15 lo manda igual.
+ */
+export const HORAS_DE_ENVIO = [10, 17] as const;
 
-/** ¿Es hora de escribirle a un cliente? De 10:00 a 19:59, en la zona del negocio. */
+/** ¿Es hora de escribirle a un cliente? De 10:00 a 10:59 y de 17:00 a 17:59, en la zona del negocio. */
 export function esHoraDeEscribir(ahora: Date, zona: string): boolean {
   const { minutes } = wallClock(ahora, zona);
-  return minutes >= DESDE_LAS * 60 && minutes < HASTA_LAS * 60;
+  return HORAS_DE_ENVIO.some((h) => minutes >= h * 60 && minutes < (h + 1) * 60);
 }
 
 export const TEXTO_POR_DEFECTO =

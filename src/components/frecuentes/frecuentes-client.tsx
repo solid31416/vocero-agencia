@@ -13,10 +13,11 @@ import { EstadoBadge } from "./ficha-visitas";
  * ya le toca volver. La vista que el dueño abre para saber a quién escribirle.
  */
 
-type Totales = { clientes: number; frecuentes: number; leToca: number; perdidos: number; nuevos: number };
+type Totales = { clientes: number; frecuentes: number; pronto: number; leToca: number; perdidos: number; nuevos: number };
 
 const FILTROS: { valor: FiltroFrecuentes; texto: string; total: (t: Totales) => number; ayuda: string }[] = [
   { valor: "le_toca", texto: "Ya les toca", total: (t) => t.leToca, ayuda: "Pasó su tiempo de siempre y no tienen cita." },
+  { valor: "pronto", texto: "Les toca esta semana", total: (t) => t.pronto, ayuda: "Su siguiente corte cae en estos 7 días y no tienen cita." },
   { valor: "perdido", texto: "Se están perdiendo", total: (t) => t.perdidos, ayuda: "Llevan el doble de su tiempo sin venir." },
   { valor: "frecuentes", texto: "Frecuentes", total: (t) => t.frecuentes, ayuda: "4 visitas o más en el último año." },
   { valor: "nuevo", texto: "Nuevos", total: (t) => t.nuevos, ayuda: "Vinieron una vez y aún están en su tiempo." },

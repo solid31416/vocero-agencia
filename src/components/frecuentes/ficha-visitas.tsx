@@ -21,6 +21,7 @@ export const ESTADO_CLASE: Record<EstadoCliente, string> = {
   agendado: "bg-brand-tint text-primary",
   nuevo: "bg-subtle text-text-2",
   al_dia: "bg-success-tint text-success-text",
+  pronto: "bg-brand-tint text-brand-text",
   le_toca: "bg-warning-tint text-warning-text",
   perdido: "bg-danger-tint text-danger-text",
 };

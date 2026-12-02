@@ -14,6 +14,8 @@ export const RITMO_POR_DEFECTO_DIAS = 28;
 export const VISITAS_FRECUENTE = 4;
 /** Días de gracia después de su ritmo antes de decir que «ya le toca». */
 export const GRACIA_DIAS = 3;
+/** «Le toca pronto»: su siguiente corte cae en estos días (y no tiene cita). */
+export const PRONTO_DIAS = 7;
 
 export type Visita = {
   en: Date;
@@ -23,12 +25,13 @@ export type Visita = {
   precioCents: number | null;
 };
 
-export type EstadoCliente = "agendado" | "nuevo" | "al_dia" | "le_toca" | "perdido";
+export type EstadoCliente = "agendado" | "nuevo" | "al_dia" | "pronto" | "le_toca" | "perdido";
 
 export const ESTADO_TEXTO: Record<EstadoCliente, string> = {
   agendado: "Ya tiene cita",
   nuevo: "Nuevo",
   al_dia: "Al día",
+  pronto: "Le toca pronto",
   le_toca: "Ya le toca",
   perdido: "Se está perdiendo",
 };
@@ -82,7 +85,12 @@ export function perfilCliente(
   visitasIn: readonly Visita[],
   ahora: Date,
   proximaCita: Date | null = null,
-  visitasAnio?: number
+  visitasAnio?: number,
+  /**
+   * Barbería — su tiempo, ya decidido con la regla de «Vuelve por tu corte»
+   * (lo que dijo el cliente, o sus visitas, o el general). Sin él, el de antes.
+   */
+  ritmoDias?: number | null
 ): PerfilCliente | null {
   if (visitasIn.length === 0) return null;
   const visitas = [...visitasIn].sort((a, b) => a.en.getTime() - b.en.getTime());
@@ -96,13 +104,14 @@ export function perfilCliente(
     if (d >= 1) intervalos.push(d);
   }
   const cadaDias = intervalos.length > 0 ? Math.round(mediana(intervalos)) : null;
-  const ritmo = cadaDias ?? RITMO_POR_DEFECTO_DIAS;
+  const ritmo = ritmoDias ?? cadaDias ?? RITMO_POR_DEFECTO_DIAS;
   const diasDesdeUltima = Math.max(0, Math.floor((ahora.getTime() - ultima.getTime()) / DIA_MS));
 
   let estado: EstadoCliente;
   if (proximaCita && proximaCita.getTime() > ahora.getTime()) estado = "agendado";
   else if (diasDesdeUltima > 2 * ritmo + GRACIA_DIAS) estado = "perdido";
   else if (diasDesdeUltima > ritmo + GRACIA_DIAS) estado = "le_toca";
+  else if (diasDesdeUltima >= ritmo - PRONTO_DIAS) estado = "pronto";
   else if (visitas.length === 1) estado = "nuevo";
   else estado = "al_dia";
 
@@ -154,7 +163,7 @@ export type FrecuenteDto = PerfilCliente & {
   telefono: string | null;
 };
 
-export type FiltroFrecuentes = "todos" | "frecuentes" | "le_toca" | "perdido" | "nuevo";
+export type FiltroFrecuentes = "todos" | "frecuentes" | "pronto" | "le_toca" | "perdido" | "nuevo";
 
 const gasto = (c: FrecuenteDto): number => c.gastoCents ?? 0;
 
@@ -169,6 +178,8 @@ export function ordenar(lista: FrecuenteDto[], filtro: FiltroFrecuentes): Frecue
   return [...f].sort((a, b) => {
     if (filtro === "le_toca" || filtro === "perdido") return gasto(b) - gasto(a) || b.visitas - a.visitas;
     if (filtro === "nuevo") return a.diasDesdeUltima - b.diasDesdeUltima;
+    // Les toca pronto: primero a quien le toca antes.
+    if (filtro === "pronto") return a.vuelveHacia.localeCompare(b.vuelveHacia);
     return b.visitas - a.visitas || gasto(b) - gasto(a);
   });
 }
@@ -177,6 +188,7 @@ export function totales(lista: readonly FrecuenteDto[]) {
   return {
     clientes: lista.length,
     frecuentes: lista.filter((c) => c.frecuente).length,
+    pronto: lista.filter((c) => c.estado === "pronto").length,
     leToca: lista.filter((c) => c.estado === "le_toca").length,
     perdidos: lista.filter((c) => c.estado === "perdido").length,
     nuevos: lista.filter((c) => c.estado === "nuevo").length,

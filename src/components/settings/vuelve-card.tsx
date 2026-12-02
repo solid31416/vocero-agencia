@@ -12,8 +12,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import {
-  DESDE_LAS,
-  HASTA_LAS,
+  HORAS_DE_ENVIO,
   MAX_SEMANAS,
   MAX_TEXTO,
   MIN_SEMANAS,
@@ -104,8 +103,8 @@ export function VuelveCard() {
               Cuando le toca su siguiente corte, le escribimos al cliente para que aparte lugar. Cada
               cliente tiene su tiempo: lo que él dijo (cabello o barba, en su ficha); si no, cada
               cuánto viene (con 3 visitas o más); si no, las semanas de abajo. No a quien ya tiene
-              cita apartada. Solo cuentan las citas marcadas como realizadas, y solo escribe de{" "}
-              {DESDE_LAS}:00 a {HASTA_LAS}:00.
+              cita apartada. Solo cuentan las citas marcadas como realizadas. Los avisos salen a las{" "}
+              {HORAS_DE_ENVIO.map((h) => `${h}:00`).join(" y a las ")}.
             </CardDescription>
           </div>
           <Switch
