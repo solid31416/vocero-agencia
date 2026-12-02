@@ -830,6 +830,52 @@ export async function sendBotones(input: {
   return { messageId };
 }
 
+/**
+ * Barbería — un texto con una lista para elegir (WhatsApp: hasta 10 filas,
+ * título ≤24 caracteres, botón ≤20). Solo dentro de la ventana de 24 h. En el
+ * hilo queda `textoEnHilo`: la bandeja no dibuja la lista.
+ */
+export async function sendLista(input: {
+  conversationId: string;
+  organizationId: string;
+  cuerpo: string;
+  boton: string;
+  filas: { id: string; titulo: string }[];
+  textoEnHilo: string;
+}): Promise<SendResult> {
+  const target = await prepareSend(input.conversationId, input.organizationId);
+  if (!target.credentials) {
+    throw new SendError("meta_error", "Este canal no admite listas; manda el texto");
+  }
+  const waMessageId = await callGraphSend(target.credentials, {
+    messaging_product: "whatsapp",
+    ...target.destinatario,
+    type: "interactive",
+    interactive: {
+      type: "list",
+      body: { text: input.cuerpo.slice(0, 1024) },
+      action: {
+        button: input.boton.slice(0, 20),
+        sections: [
+          {
+            rows: input.filas.slice(0, 10).map((f) => ({ id: f.id.slice(0, 200), title: f.titulo.slice(0, 24) })),
+          },
+        ],
+      },
+    },
+  });
+  const messageId = await persistOutbound({
+    organizationId: input.organizationId,
+    conversationId: input.conversationId,
+    waMessageId,
+    type: "text",
+    text: input.textoEnHilo,
+    status: "pending",
+    origin: "operator",
+  });
+  return { messageId };
+}
+
 /** Llama a Graph /messages y traduce errores de Meta a SendError. */
 export async function callGraphSend(
   credentials: Credentials,

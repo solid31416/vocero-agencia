@@ -5,6 +5,8 @@ import { cn } from "@/lib/utils";
 import { TemplatesClient } from "@/components/settings/templates-client";
 import { RecordatoriosCard } from "@/components/settings/recordatorios-card";
 import { VuelveCard } from "@/components/settings/vuelve-card";
+import { ResenasCard } from "@/components/settings/resenas-card";
+import { resenasEnabled } from "@/server/resenas/flag";
 import { recordatoriosEnabled } from "@/server/recordatorios/flag";
 import { vuelveEnabled } from "@/server/vuelve/flag";
 
@@ -26,7 +28,8 @@ export default async function TemplatesSettingsPage({
   await soloAdministracion();
   const recordatorios = recordatoriosEnabled();
   const vuelve = vuelveEnabled();
-  const hayAvisos = recordatorios || vuelve;
+  const resenas = resenasEnabled();
+  const hayAvisos = recordatorios || vuelve || resenas;
   const enAvisos = hayAvisos && (await searchParams).pestana === AVISOS;
 
   return (
@@ -49,6 +52,7 @@ export default async function TemplatesSettingsPage({
           </p>
           {recordatorios && <RecordatoriosCard />}
           {vuelve && <VuelveCard />}
+          {resenas && <ResenasCard />}
         </div>
       ) : (
         <TemplatesClient />

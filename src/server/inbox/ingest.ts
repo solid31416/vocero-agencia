@@ -25,6 +25,7 @@ import { registrarAvisoDeMeta } from "@/server/contador-mensajes/store";
 import { leerBotonCita } from "@/lib/recordatorios";
 import { recordatoriosEnabled } from "@/server/recordatorios/flag";
 import { atenderBotonDeCita } from "@/server/recordatorios/respuestas";
+import { atenderCalificacion, detectarCalificacion } from "@/server/resenas/respuestas";
 import {
   anuncioDeWhatsapp,
   type AnuncioDeOrigen,
@@ -407,6 +408,16 @@ export async function processMessagesValue(value: WebhookValue): Promise<void> {
     const boton = recordatoriosEnabled()
       ? leerBotonCita(msg.interactive?.button_reply?.id)
       : null;
+    // Barbería — «Califícanos»: la fila de la lista que tocó, o solo un número
+    // del 1 al 5 con una pregunta pendiente. La atiende el CRM, no el agente.
+    const calificacion = boton
+      ? null
+      : await detectarCalificacion({
+          organizationId,
+          waIdentity: resolved.identity,
+          filaId: msg.interactive?.list_reply?.id,
+          texto: contenido.text,
+        });
     const guardado = await ingestInboundMessage({
       organizationId,
       identity: resolved,
@@ -419,10 +430,13 @@ export async function processMessagesValue(value: WebhookValue): Promise<void> {
       // 018: normalizado aquí, en el adaptador del canal; la ingesta no sabe
       // de qué forma lo mandó Meta.
       anuncio: anuncioDeWhatsapp(msg.referral),
-      ...(boton && boton.accion !== "reagendar" ? { despertar: false } : {}),
+      ...((boton && boton.accion !== "reagendar") || calificacion ? { despertar: false } : {}),
     });
     if (boton && guardado) {
       await atenderBotonDeCita({ organizationId, waMessageId: msg.id, ...guardado, boton });
+    }
+    if (calificacion && guardado) {
+      await atenderCalificacion({ organizationId, ...guardado, calificacion });
     }
   }
 }

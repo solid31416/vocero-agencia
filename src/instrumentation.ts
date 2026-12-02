@@ -26,5 +26,8 @@ export async function register(): Promise<void> {
     // Barbería: «Vuelve por tu corte» (VUELVE_POR_TU_CORTE).
     const { iniciarVuelve } = await import("./server/vuelve/worker");
     iniciarVuelve();
+    // Barbería: «Califícanos», reseñas en Google (va con RECORDATORIOS_CITAS).
+    const { iniciarResenas } = await import("./server/resenas/worker");
+    iniciarResenas();
   }
 }
