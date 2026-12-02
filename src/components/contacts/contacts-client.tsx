@@ -14,6 +14,7 @@ import {
   UserPlus,
   Users,
   Star,
+  Trash2,
 } from "lucide-react";
 import type { ContactDto } from "@/lib/types";
 import { formatPhone } from "@/lib/utils";
@@ -26,6 +27,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { SOURCE_LABELS } from "@/server/contact-source";
 import { priorityRank } from "@/server/leads/priority";
 import { PriorityBadge } from "@/components/pipeline/priority-picker";
+import { SoloAdministracion } from "@/components/power-user";
 import { ImportContactsDialog } from "./import-contacts-dialog";
 import { NewContactDialog } from "./new-contact-dialog";
 import { StartConversation } from "./start-conversation";
@@ -271,6 +273,10 @@ export function ContactsClient({ frecuentes = false }: { frecuentes?: boolean } 
         <EditDialog
           contact={editing}
           onClose={() => setEditing(null)}
+          onDeleted={() => {
+            setEditing(null);
+            void refetch();
+          }}
           onSave={async (patchBody) => {
             await patch(editing.id, patchBody);
             setEditing(null);
@@ -335,15 +341,32 @@ export function ContactsClient({ frecuentes = false }: { frecuentes?: boolean } 
 function EditDialog({
   contact,
   onClose,
+  onDeleted,
   onSave,
 }: {
   contact: ContactDto;
   onClose: () => void;
+  onDeleted: () => void;
   onSave: (patch: { name: string; notes: string; aiPaused?: boolean }) => Promise<void>;
 }) {
   const [name, setName] = useState(contact.name);
   const [notes, setNotes] = useState(contact.notes ?? "");
   const [aiPaused, setAiPaused] = useState(contact.aiPaused ?? false);
+  // Barbería — «Eliminar cliente»: pide confirmar con un segundo clic.
+  const [confirmando, setConfirmando] = useState(false);
+  const [borrando, setBorrando] = useState(false);
+  const [errorBorrar, setErrorBorrar] = useState<string | null>(null);
+
+  async function eliminar() {
+    setBorrando(true);
+    setErrorBorrar(null);
+    const res = await fetch(`/api/contacts/${contact.id}`, { method: "DELETE" }).catch(() => null);
+    setBorrando(false);
+    if (res?.ok) return onDeleted();
+    const d = (await res?.json().catch(() => null)) as { error?: { message?: string } } | null;
+    setErrorBorrar(d?.error?.message ?? "No se pudo eliminar");
+    setConfirmando(false);
+  }
 
   return (
     <div
@@ -393,6 +416,26 @@ function EditDialog({
             </span>
           </label>
         </div>
+        <SoloAdministracion>
+          <div className="mt-4 border-t pt-3" data-eliminar-cliente>
+            {confirmando ? (
+              <div className="flex flex-wrap items-center gap-2 text-sm">
+                <span className="text-danger-text">¿Seguro? Se borran el cliente y sus citas. No se puede deshacer.</span>
+                <Button size="sm" variant="destructive" disabled={borrando} onClick={() => void eliminar()}>
+                  {borrando ? "Eliminando…" : "Sí, eliminar"}
+                </Button>
+                <Button size="sm" variant="ghost" disabled={borrando} onClick={() => setConfirmando(false)}>
+                  No
+                </Button>
+              </div>
+            ) : (
+              <Button size="sm" variant="ghost" className="text-danger-text" onClick={() => setConfirmando(true)}>
+                <Trash2 className="mr-1 h-3.5 w-3.5" aria-hidden /> Eliminar cliente
+              </Button>
+            )}
+            {errorBorrar && <p role="alert" className="mt-2 text-xs text-danger-text">{errorBorrar}</p>}
+          </div>
+        </SoloAdministracion>
         <div className="mt-4 flex justify-end gap-2">
           <Button variant="ghost" onClick={onClose}>
             Cancelar
