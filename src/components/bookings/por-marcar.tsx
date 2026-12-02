@@ -3,8 +3,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { Check, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { useEvents } from "@/components/use-events";
-import { ESPERA_POR_MARCAR_MIN } from "@/lib/por-marcar";
+import { ESPERA_MAX_MIN, ESPERA_MIN_MIN, ESPERA_POR_MARCAR_MIN } from "@/lib/por-marcar";
 import { longDayLabel } from "@/lib/time/calendar";
 import { dayIsoInTz } from "@/lib/time/slots";
 import { cn } from "@/lib/utils";
@@ -26,6 +27,24 @@ const RESPALDO_MS = 60_000;
 export function PorMarcarClient({ timezone }: { timezone: string }) {
   const [filas, setFilas] = useState<Fila[] | null>(null);
   const [error, setError] = useState(false);
+  // El tiempo de espera de esta barbería (lo cambia quien administra).
+  const [espera, setEspera] = useState(ESPERA_POR_MARCAR_MIN);
+  const [borrador, setBorrador] = useState(String(ESPERA_POR_MARCAR_MIN));
+  const [puedeEditar, setPuedeEditar] = useState(false);
+  const [guardando, setGuardando] = useState(false);
+  const [aviso, setAviso] = useState<{ ok: boolean; texto: string } | null>(null);
+
+  useEffect(() => {
+    void fetch("/api/settings/por-marcar")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: { esperaMin: number; puedeEditar: boolean } | null) => {
+        if (!d) return;
+        setEspera(d.esperaMin);
+        setBorrador(String(d.esperaMin));
+        setPuedeEditar(d.puedeEditar);
+      })
+      .catch(() => {});
+  }, []);
 
   const cargar = useCallback(async () => {
     const res = await fetch("/api/bookings/sin-cerrar").catch(() => null);
@@ -68,6 +87,24 @@ export function PorMarcarClient({ timezone }: { timezone: string }) {
   }
 
   const pendientes = filas?.filter((f) => !f.marca).length ?? 0;
+  const nueva = Number(borrador);
+  const valida = Number.isInteger(nueva) && nueva >= ESPERA_MIN_MIN && nueva <= ESPERA_MAX_MIN;
+
+  async function guardarEspera() {
+    if (!valida) return;
+    setGuardando(true);
+    setAviso(null);
+    const res = await fetch("/api/settings/por-marcar", {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ esperaMin: nueva }),
+    }).catch(() => null);
+    setGuardando(false);
+    if (!res?.ok) return setAviso({ ok: false, texto: "No se pudo guardar" });
+    setEspera(nueva);
+    setAviso({ ok: true, texto: "Guardado" });
+    void cargar();
+  }
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -77,9 +114,41 @@ export function PorMarcarClient({ timezone }: { timezone: string }) {
       <CitasPestanas activa="por_marcar" porMarcar={pendientes} />
       <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
         <p className="max-w-2xl text-sm text-text-2">
-          Aquí llegan las citas {ESPERA_POR_MARCAR_MIN} minutos después de su hora. Marca si el cliente
-          asistió: solo las citas realizadas cuentan para «Vuelve por tu corte» y Clientes frecuentes.
+          Aquí llegan las citas {espera} {espera === 1 ? "minuto" : "minutos"} después de su hora. Marca si
+          el cliente asistió: solo las citas realizadas cuentan para «Vuelve por tu corte» y Clientes
+          frecuentes.
         </p>
+
+        <div className="mt-3 flex max-w-2xl flex-wrap items-center gap-2 rounded-md border px-3 py-2 text-sm" data-espera={espera}>
+          <label htmlFor="espera-min" className="font-medium">
+            ⏱️ Tiempo de espera
+          </label>
+          <Input
+            id="espera-min"
+            type="number"
+            min={ESPERA_MIN_MIN}
+            max={ESPERA_MAX_MIN}
+            value={borrador}
+            disabled={!puedeEditar || guardando}
+            onChange={(e) => {
+              setBorrador(e.target.value);
+              setAviso(null);
+            }}
+            className="h-8 w-20"
+          />
+          <span className="text-text-2">minutos después de la hora de la cita</span>
+          {puedeEditar && nueva !== espera && (
+            <Button size="sm" disabled={!valida || guardando} onClick={() => void guardarEspera()}>
+              {guardando ? "Guardando…" : "Guardar"}
+            </Button>
+          )}
+          {aviso && (
+            <span role="status" className={cn("text-xs", aviso.ok ? "text-success-text" : "text-danger-text")}>
+              {aviso.texto}
+            </span>
+          )}
+          {!valida && <span className="text-xs text-danger-text">De {ESPERA_MIN_MIN} a {ESPERA_MAX_MIN} minutos</span>}
+        </div>
 
         {error && (
           <p role="alert" className="mt-4 text-sm text-danger-text">

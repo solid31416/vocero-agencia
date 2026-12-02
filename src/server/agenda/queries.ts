@@ -2,6 +2,7 @@ import { asc, desc, eq, gte, lt } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
 import { scoped } from "@/lib/db/tenant";
 import { tocaMarcar } from "@/lib/por-marcar";
+import { leerEspera } from "@/server/por-marcar/store";
 import type { DateRange } from "@/lib/time/calendar";
 import { addDaysISO, partsInTz, zonedWallClockToUtc } from "@/lib/time/slots";
 import { getSettings, type CalendarSettings } from "@/server/agenda/settings";
@@ -135,7 +136,7 @@ export const SIN_CERRAR_LIMIT = 50;
 
 /**
  * Barbería — las citas reales que ya pasaron su hora (más la espera de
- * `ESPERA_POR_MARCAR_MIN`) y siguen «agendada», de la más reciente a la más
+ * espera que eligió la barbería, `leerEspera`) y siguen «agendada», de la más reciente a la más
  * vieja: la pestaña «Por marcar». Sin marcarlas, el cliente no cuenta en
  * Frecuentes ni en «Vuelve por tu corte».
  */
@@ -143,7 +144,7 @@ export async function listBookingsSinCerrar(
   organizationId: string,
   now = new Date()
 ): Promise<BookingListItem[]> {
-  const settings = await getSettings(organizationId);
+  const [settings, esperaMin] = await Promise.all([getSettings(organizationId), leerEspera(organizationId)]);
   const b = schema.booking;
   const rows = await baseQuery()
     .where(
@@ -161,7 +162,7 @@ export async function listBookingsSinCerrar(
     .limit(SIN_CERRAR_LIMIT);
   return rows
     // Su hora más la espera (por si llega tarde): desde ahí se puede marcar.
-    .filter((r) => tocaMarcar(r.booking.scheduledAt.getTime(), now.getTime()))
+    .filter((r) => tocaMarcar(r.booking.scheduledAt.getTime(), now.getTime(), esperaMin))
     .map((r) => toListItem(r, settings.timezone));
 }
 

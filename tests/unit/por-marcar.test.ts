@@ -38,3 +38,18 @@ describe("la pestaña", () => {
     expect(citas?.porMarcar).toBe(true);
   });
 });
+
+describe("el tiempo de espera de cada barbería", () => {
+  it("se puede elegir de 1 a 240 minutos", async () => {
+    const { esperaSchema } = await import("@/lib/por-marcar");
+    expect(esperaSchema.safeParse({ esperaMin: 5 }).success).toBe(true);
+    for (const esperaMin of [0, 241, 2.5, "5"]) {
+      expect(esperaSchema.safeParse({ esperaMin }).success).toBe(false);
+    }
+  });
+
+  it("con 5 minutos, una cita de las 5:00 llega a las 5:05", () => {
+    expect(tocaMarcar(cita, cita + 4 * MIN, 5)).toBe(false);
+    expect(tocaMarcar(cita, cita + 5 * MIN, 5)).toBe(true);
+  });
+});
