@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { cookies, headers } from "next/headers";
-import { esPowerUser } from "@/lib/auth/roles";
+import { canConfigure, esPowerUser } from "@/lib/auth/roles";
 import { getSessionOrNull } from "@/lib/auth/session";
 import { leerSesion } from "@/lib/auth/leer-sesion";
 import { aparienciaActual } from "@/server/apariencia";
@@ -61,7 +61,9 @@ export default async function AppLayout({
     >
       {/* 073 — La sesión la renueva el navegador: ver `leerSesion`. */}
       <SessionKeepalive />
-      <PowerUserProvider activo={esPowerUser(session.role)}>{children}</PowerUserProvider>
+      <PowerUserProvider activo={esPowerUser(session.role)} administra={canConfigure(session.role)}>
+        {children}
+      </PowerUserProvider>
     </AppShell>
   );
 }

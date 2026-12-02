@@ -14,7 +14,7 @@ async function soloSi(puede: (role: string) => boolean): Promise<SessionContext>
   return session;
 }
 
-/** Lo técnico: IA, agente, canales, plantillas, anuncios y API. */
+/** Lo técnico: IA, agente, canales, anuncios y API. */
 export const soloPowerUser = () => soloSi(esPowerUser);
 
 /** Lo del negocio: también su administrador, no el equipo. */

@@ -158,7 +158,8 @@ export function settingsSections({
     ...(administra ? [{ href: "/settings/branding", label: "Marca" }] : []),
     // 062 — Tema, letra, tamaño y densidad (cada quien la suya).
     { href: "/settings/appearance", label: "Apariencia" },
-    ...(powerUser ? [{ href: "/settings/templates", label: "Plantillas" }] : []),
+    // Barbería — las plantillas de WhatsApp y sus avisos automáticos (2026-12-02).
+    ...(administra ? [{ href: "/settings/templates", label: "Plantillas" }] : []),
     // 049 — lo que el equipo inserta con «/atajo» en la Bandeja.
     { href: "/settings/quick-replies", label: "Respuestas rápidas" },
     ...(administra ? [{ href: "/settings/team", label: "Equipo" }] : []),

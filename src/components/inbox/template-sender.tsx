@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { templateLanguageName } from "@/lib/template-languages";
 import type { TemplateDto } from "@/lib/types";
 import { countVariables } from "@/lib/templates";
-import { SoloPowerUser } from "@/components/power-user";
+import { SoloAdministracion } from "@/components/power-user";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -53,13 +53,13 @@ export function TemplateSender({
     return (
       <p className="text-sm text-muted-foreground">
         Aún no hay plantillas aprobadas.{" "}
-        <SoloPowerUser fallback="Pídele a quien te da soporte que prepare una.">
+        <SoloAdministracion fallback="Pídele a quien te da soporte que prepare una.">
           Créalas en{" "}
           <a href="/settings/templates" className="text-primary hover:underline">
             Configuración → Plantillas
           </a>{" "}
           y espera la aprobación de Meta.
-        </SoloPowerUser>
+        </SoloAdministracion>
       </p>
     );
   }

@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Send } from "lucide-react";
 import type { TemplateDto } from "@/lib/types";
-import { SoloPowerUser } from "@/components/power-user";
+import { SoloAdministracion } from "@/components/power-user";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
@@ -86,7 +86,7 @@ export function StartConversation({
           contactarla con una <strong>plantilla aprobada</strong>, y todavía no
           tienes ninguna.
         </p>
-        <SoloPowerUser
+        <SoloAdministracion
           fallback={<p className="mt-2 text-[13px]">Pídele a quien te da soporte que prepare una.</p>}
         >
           <Link href="/settings/templates">
@@ -94,7 +94,7 @@ export function StartConversation({
               Ir a plantillas
             </Button>
           </Link>
-        </SoloPowerUser>
+        </SoloAdministracion>
       </div>
     );
   }

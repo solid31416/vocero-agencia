@@ -1,4 +1,4 @@
-import { apiError, withPowerUser } from "@/lib/api";
+import { apiError, withAdmin } from "@/lib/api";
 import {
   syncTemplates,
   TemplateError,
@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
  * el modo agencia: los webhooks de plantillas no siguen el override de
  * callback (limitación de Meta documentada en el README).
  */
-export const POST = withPowerUser(async (session) => {
+export const POST = withAdmin(async (session) => {
   try {
     const updated = await syncTemplates(session.organizationId);
     return Response.json({ ok: true, updated });

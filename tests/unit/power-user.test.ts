@@ -56,7 +56,7 @@ const RUTAS = [
   "settings/webhook", "settings/webhook/eventos", "settings/channels",
   "settings/instagram", "settings/messenger", "settings/tiktok",
   "settings/zoom", "settings/zoom/test", "settings/google", "settings/google/test",
-  "settings/capi", "settings/capi/events", "onboarding/status", "templates/sync", "seed/demo",
+  "settings/capi", "settings/capi/events", "onboarding/status", "seed/demo",
 ];
 const METODOS = ["GET", "POST", "PUT", "PATCH", "DELETE"] as const;
 
@@ -89,11 +89,13 @@ describe("las rutas técnicas", () => {
     }
   }, 30_000);
 
-  it("crear plantillas: 403 para el administrador y el equipo", async () => {
-    for (const role of ["admin", "member"]) {
-      sesion.role = role;
-      expect((await llamar("templates", "POST")).status).toBe(403);
-    }
+  it("plantillas (2026-12-02): el equipo no las crea ni las sincroniza; el administrador sí pasa la puerta", async () => {
+    sesion.role = "member";
+    expect((await llamar("templates", "POST")).status).toBe(403);
+    expect((await llamar("templates/sync", "POST")).status).toBe(403);
+    sesion.role = "admin";
+    // Cuerpo vacío: lo rechaza la validación (422), no el permiso (403).
+    expect((await llamar("templates", "POST")).status).toBe(422);
   });
 
   it("el power user sí pasa la puerta", async () => {
@@ -187,7 +189,8 @@ describe("lo que ve cada quien", () => {
   it("el administrador ve su negocio y nada técnico", () => {
     expect(ajustes("admin")).toEqual([
       "/settings/barberos", "/settings/servicios", "/settings/calendar", "/settings/local",
-      "/settings/branding", "/settings/appearance", "/settings/quick-replies", "/settings/team",
+      "/settings/branding", "/settings/appearance", "/settings/templates", "/settings/quick-replies",
+      "/settings/team",
     ]);
     const menu = appNavGroups({ agenda: true, role: "admin" }).flatMap((g) => g.items.map((i) => i.href));
     expect(menu).toContain("/onboarding");
@@ -210,6 +213,12 @@ describe("lo que ve cada quien", () => {
       expect(existsSync(archivo), href).toBe(true);
       expect(readFileSync(archivo, "utf8"), href).toMatch(/await soloPowerUser\(\)|!esPowerUser\(session\.role\)\) notFound/);
     }
+  });
+
+  it("Plantillas (con sus avisos automáticos) se abre al administrador, no al equipo", () => {
+    const archivo = readFileSync(path.join(SRC, "app/(app)/settings/templates/page.tsx"), "utf8");
+    expect(archivo).toMatch(/await soloAdministracion\(\)/);
+    expect(ajustes("member")).not.toContain("/settings/templates");
   });
 
   it("cada rol tiene su nombre", () => {

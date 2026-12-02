@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { soloPowerUser } from "@/lib/auth/paginas";
+import { soloAdministracion } from "@/lib/auth/paginas";
 import { cn } from "@/lib/utils";
 import { TemplatesClient } from "@/components/settings/templates-client";
 import { RecordatoriosCard } from "@/components/settings/recordatorios-card";
@@ -22,7 +22,8 @@ export default async function TemplatesSettingsPage({
 }: {
   searchParams: Promise<{ pestana?: string }>;
 }) {
-  await soloPowerUser();
+  // Barbería — el administrador también (2026-12-02); el equipo, no.
+  await soloAdministracion();
   const recordatorios = recordatoriosEnabled();
   const vuelve = vuelveEnabled();
   const hayAvisos = recordatorios || vuelve;

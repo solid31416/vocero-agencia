@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { BellRing, Reply, X } from "lucide-react";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
-import { SoloPowerUser } from "@/components/power-user";
+import { SoloAdministracion } from "@/components/power-user";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -293,13 +293,13 @@ export function RecordatoriosCard() {
           <p className="text-xs text-muted-foreground">
             Pasadas 24 h desde el último mensaje del cliente, WhatsApp solo deja mandar plantillas
             aprobadas por Meta.{" "}
-            <SoloPowerUser fallback="Quien te da soporte prepara la plantilla con este texto. Elígela aquí cuando Meta la apruebe:">
+            <SoloAdministracion fallback="Quien te da soporte prepara la plantilla con este texto. Elígela aquí cuando Meta la apruebe:">
               Crea una en{" "}
               <Link href="/settings/templates" className="font-medium text-brand-text underline underline-offset-2">
                 Plantillas
               </Link>{" "}
               (categoría Utilidad) con este texto, y elígela aquí cuando Meta la apruebe:
-            </SoloPowerUser>
+            </SoloAdministracion>
           </p>
           <p className="rounded-md bg-subtle p-2 font-mono text-xs">{PLANTILLA_SUGERIDA}</p>
           <p className="text-xs text-muted-foreground">
