@@ -300,8 +300,8 @@ async function pausaPorElEquipo(cerebro) {
   ok("pasadas 24 h sin el equipo, la IA vuelve", despues?.aiEnabled === true && !despues?.handoffAt, JSON.stringify(despues));
   const ev = await eventosDe(cv.id);
   ok(
-    "el hilo dice «La IA volvió a atender (24 h sin respuesta del equipo)» y conserva la pausa",
-    ev.some((e) => e.tipo === "vuelta" && e.texto === "La IA volvió a atender (24 h sin respuesta del equipo)") &&
+    "el hilo dice «La IA volvió a atender (pasaron 24 h desde la pausa)» y conserva la pausa",
+    ev.some((e) => e.tipo === "vuelta" && e.texto === "La IA volvió a atender (pasaron 24 h desde la pausa)") &&
       ev.some((e) => e.tipo === "traspaso" && /respondió una persona/i.test(e.texto)),
     JSON.stringify(ev)
   );

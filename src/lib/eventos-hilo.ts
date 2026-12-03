@@ -54,14 +54,14 @@ export function textoTraspaso(motivo: string | null): string {
 }
 
 /**
- * 076 — «La IA volvió a atender (24 h sin respuesta del equipo)» o
+ * 076 — «La IA volvió a atender (pasaron 24 h desde la pausa)» o
  * «… (terminó la pausa)». Lo que el dueño necesita leer es POR QUÉ volvió sola.
  */
 export function textoVuelta(motivo: string, horas: number | null): string {
   if (motivo === "sin_equipo" && horas) {
-    return `La IA volvió a atender (${horas} h sin respuesta del equipo)`;
+    return `La IA volvió a atender (pasaron ${horas} h desde la pausa)`;
   }
-  if (motivo === "sin_equipo") return "La IA volvió a atender (el equipo dejó de escribir)";
+  if (motivo === "sin_equipo") return "La IA volvió a atender (pasó el tiempo de la pausa)";
   if (motivo === "pausa_vencida") return "La IA volvió a atender (terminó la pausa)";
   return "La IA volvió a atender";
 }

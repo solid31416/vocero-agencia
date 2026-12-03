@@ -387,11 +387,11 @@ function ProfileSection({
           <Label htmlFor="agent-reactivate">Cuándo vuelve la IA</Label>
           <p className="text-[12px] text-text-3">
             Cuando tu equipo contesta o el agente pasa la conversación a una persona, la IA se
-            pausa en ese chat. Si el cliente vuelve a escribir y nadie del equipo le ha escrito en
-            ese tiempo, la IA retoma sola, sin avisarle al cliente.
+            pausa en ese chat. Pasado este tiempo desde la pausa, aunque tu equipo siga
+            escribiendo, la IA contesta el siguiente mensaje del cliente, sin avisarle.
           </p>
           <div className="flex flex-wrap items-center gap-2 text-sm">
-            <span>Devolver la conversación a la IA si el equipo no escribe en</span>
+            <span>Devolver la conversación a la IA después de</span>
             <Input
               id="agent-reactivate"
               type="number"
