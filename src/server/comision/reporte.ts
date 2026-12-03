@@ -10,6 +10,7 @@ import {
   type ReporteComision,
 } from "@/lib/comision";
 import { businessTimezone } from "@/server/analytics/period";
+import { getBranding } from "@/server/branding";
 import { leerComision } from "./store";
 
 /** El mes actual en la zona de la barbería («AAAA-MM»). */
@@ -39,7 +40,7 @@ export async function reporteComision(
   const { inicio, fin } = limitesDelMes(elMes, timezone);
   const b = schema.booking;
 
-  const [filas, pesosPorCitaCents, org] = await Promise.all([
+  const [filas, pesosPorCitaCents, marca] = await Promise.all([
     getDb()
       .select({
         id: b.id,
@@ -68,11 +69,8 @@ export async function reporteComision(
       )
       .orderBy(asc(b.createdAt)),
     leerComision(organizationId),
-    getDb()
-      .select({ name: schema.organization.name })
-      .from(schema.organization)
-      .where(eq(schema.organization.id, organizationId))
-      .limit(1),
+    // El nombre que se ve en la app (Ajustes → Marca), no el interno de la cuenta.
+    getBranding(organizationId),
   ]);
 
   const citas: CitaComision[] = [];
@@ -100,7 +98,7 @@ export async function reporteComision(
     citas,
     canceladas,
     totalCents: totalComision(citas.length, pesosPorCitaCents),
-    negocio: org[0]?.name ?? "",
+    negocio: marca.name,
     generadoEn: ahora.toISOString(),
   };
 }
