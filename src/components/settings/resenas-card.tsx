@@ -6,6 +6,7 @@ import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { SoloAdministracion } from "@/components/power-user";
 import { Button } from "@/components/ui/button";
+import { PlantillaSugerida } from "./plantilla-sugerida";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -285,7 +286,13 @@ export function ResenasCard() {
               con este texto, y elígela aquí cuando Meta la apruebe:
             </SoloAdministracion>
           </p>
-          <p className="rounded-md bg-subtle p-2 font-mono text-xs">{PLANTILLA_SUGERIDA}</p>
+          <PlantillaSugerida
+            nombre="calificanos"
+            categoria="MARKETING"
+            cuerpo={PLANTILLA_SUGERIDA}
+            ejemplos={["Luis"]}
+            puedeEditar={editable}
+          />
           <p className="text-xs text-muted-foreground">{"{{1}}"} es el nombre. El cliente contesta con un número.</p>
         </div>
 
