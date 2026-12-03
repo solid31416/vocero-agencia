@@ -126,7 +126,7 @@ export function pdfComision(r: ReporteComision): Uint8Array<ArrayBuffer> {
     doc.texto(
       MARGEN + ANCHO_UTIL,
       y,
-      `${r.citas.length} citas × ${pesos(r.pesosPorCitaCents)} = ${pesos(r.totalCents)}`,
+      `${r.citas.length} ${r.citas.length === 1 ? "cita" : "citas"} × ${pesos(r.pesosPorCitaCents)} = ${pesos(r.totalCents)}`,
       { tam: 11, fuente: "negrita", alinear: "der" }
     );
   }
