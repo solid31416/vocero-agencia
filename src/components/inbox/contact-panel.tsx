@@ -36,10 +36,11 @@ import { FichaPanel } from "@/components/ficha-panel";
 import { FichaVisitas } from "@/components/frecuentes/ficha-visitas";
 import { DeleteConversationDialog } from "./delete-conversation-dialog";
 
-type DuracionPausa = "1h" | "manana" | "indefinida";
+type DuracionPausa = "5min" | "1h" | "manana" | "indefinida";
 
 /** 076 — Las tres duraciones de la pausa manual. */
 const OPCIONES_PAUSA: { valor: DuracionPausa; etiqueta: string }[] = [
+  { valor: "5min", etiqueta: "5 minutos" },
   { valor: "1h", etiqueta: "1 hora" },
   { valor: "manana", etiqueta: "Hasta mañana" },
   { valor: "indefinida", etiqueta: "Indefinida" },

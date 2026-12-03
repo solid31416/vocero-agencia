@@ -755,6 +755,12 @@ export const agentProfile = pgTable(
      * en «nunca»; un perfil nuevo nace con 24 (`HORAS_REACTIVACION_NUEVAS`).
      */
     reactivateAfterHours: integer("reactivate_after_hours"),
+    /**
+     * Barbería (2026-12-03) — Lo mismo en minutos, para poder decir «5
+     * minutos». Manda sobre `reactivate_after_hours`, que se sigue guardando
+     * redondeado para que la versión anterior funcione si se vuelve atrás.
+     */
+    reactivateAfterMinutes: integer("reactivate_after_minutes"),
     /** 034 — El rol del agente (`src/lib/agent-roles.ts`). */
     role: text("role").notNull().default("calificador"),
     /**

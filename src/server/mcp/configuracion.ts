@@ -79,7 +79,7 @@ export const HERRAMIENTAS_CONFIGURACION: Herramienta[] = [
     name: "get_agent_config",
     title: "Ver la configuración del agente",
     description:
-      "Nombre, tono, instrucciones, reglas de escalado, saludo, rol, herramientas activas, si está encendido y tras cuántas horas sin el equipo vuelve sola la IA a una conversación en pausa (reactivateAfterHours; null = nunca). También dice si la IA del negocio está lista (aiConfigured, aiMensaje) y si la agenda existe en esta instancia (agendaEnabled).",
+      "Nombre, tono, instrucciones, reglas de escalado, saludo, rol, herramientas activas, si está encendido y tras cuántas horas sin el equipo vuelve sola la IA a una conversación en pausa (reactivateAfterMinutes, o reactivateAfterHours redondeado; null = nunca). También dice si la IA del negocio está lista (aiConfigured, aiMensaje) y si la agenda existe en esta instancia (agendaEnabled).",
     scope: "configure",
     inputSchema: sinArgs,
     annotations: lectura,

@@ -16,7 +16,7 @@ const patchSchema = z.object({
   reactivate: z.boolean().optional(),
   markRead: z.boolean().optional(),
   /** 076 — Duración de la pausa al apagar la IA de esta conversación. */
-  pauseFor: z.enum(["1h", "manana", "indefinida"]).optional(),
+  pauseFor: z.enum(["5min", "1h", "manana", "indefinida"]).optional(),
 });
 
 type Params = { params: Promise<{ id: string }> };

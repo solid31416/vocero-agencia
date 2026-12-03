@@ -13,7 +13,12 @@ import {
 import { agendaEnabled } from "@/server/agenda/flag";
 import { leerConfigDespacho, urlSaludCerebro } from "@/server/brains/config";
 import { getBrainHealth } from "@/server/bot/status";
-import { HORAS_REACTIVACION_MAX } from "@/server/inbox/reactivacion";
+import {
+  HORAS_REACTIVACION_MAX,
+  MINUTOS_REACTIVACION_MAX,
+  horasParaVolverAtras,
+  minutosDeReactivacion,
+} from "@/server/inbox/reactivacion";
 
 
 export const GET = conSesion(async (session) => {
@@ -36,6 +41,11 @@ export const GET = conSesion(async (session) => {
       greeting: p.greeting,
       // 076 — Tras cuántas horas sin que el equipo escriba vuelve la IA sola.
       reactivateAfterHours: p.reactivateAfterHours,
+      // Barbería — Lo mismo en minutos (manda sobre las horas).
+      reactivateAfterMinutes: minutosDeReactivacion({
+        minutos: p.reactivateAfterMinutes,
+        horas: p.reactivateAfterHours,
+      }),
       // 034
       role: rolDe(p.role).clave,
       tools: herramientasEfectivas(p.tools),
@@ -67,6 +77,14 @@ const putSchema = z.object({
     .max(HORAS_REACTIVACION_MAX, `Las horas no pueden pasar de ${HORAS_REACTIVACION_MAX} (30 días)`)
     .nullable()
     .optional(),
+  /** Barbería — Lo mismo en minutos («5 minutos»). Si viene, manda sobre las horas. */
+  reactivateAfterMinutes: z
+    .number({ message: "Los minutos deben ser un número entero" })
+    .int("Los minutos deben ser un número entero")
+    .min(1, "Los minutos deben ser al menos 1 (o vacío para nunca)")
+    .max(MINUTOS_REACTIVACION_MAX, "No puede pasar de 30 días")
+    .nullable()
+    .optional(),
   // 034 — Solo claves del catálogo; `escalar` se guarda siempre.
   tools: z
     .array(z.enum(CLAVES_HERRAMIENTA as [ClaveHerramienta, ...ClaveHerramienta[]]))
@@ -87,11 +105,21 @@ export const PUT = conSesion(async (session, req: Request) => {
   }
 
   const db = getDb();
-  const { tools, ...resto } = body.data;
+  const { tools, reactivateAfterMinutes, reactivateAfterHours, ...resto } = body.data;
+  // Los dos ajustes se guardan juntos: los minutos mandan y las horas quedan
+  // redondeadas para volver atrás; quien solo manda horas (API v1) borra los
+  // minutos para que sus horas se respeten.
+  const vuelta =
+    reactivateAfterMinutes !== undefined
+      ? { reactivateAfterMinutes, reactivateAfterHours: horasParaVolverAtras(reactivateAfterMinutes) }
+      : reactivateAfterHours !== undefined
+        ? { reactivateAfterHours, reactivateAfterMinutes: null }
+        : {};
   const updated = await db
     .update(schema.agentProfile)
     .set({
       ...resto,
+      ...vuelta,
       ...(tools ? { tools: herramientasEfectivas(tools) } : {}),
       updatedAt: new Date(),
     })

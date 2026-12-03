@@ -28,6 +28,8 @@ type Profile = {
   greeting: string | null;
   /** 076 — Horas sin que el equipo escriba para que la IA vuelva sola; null = nunca. */
   reactivateAfterHours: number | null;
+  /** Barbería — Lo mismo en minutos; es lo que se edita y lo que manda. */
+  reactivateAfterMinutes: number | null;
   /** 034 */
   role: string;
   tools: ClaveHerramienta[];
@@ -306,6 +308,25 @@ function ProfileSection({
 }) {
   const [form, setForm] = useState(profile);
   useEffect(() => setForm(profile), [profile]);
+  // Barbería — «Cuándo vuelve la IA» se escribe en minutos u horas; se guarda
+  // en minutos. Horas enteras se muestran en horas (24 h, no 1440 min).
+  const [unidad, setUnidad] = useState<"min" | "h">("h");
+  const [cantidad, setCantidad] = useState("");
+  useEffect(() => {
+    const m = profile.reactivateAfterMinutes;
+    if (m === null) {
+      setCantidad("");
+      return;
+    }
+    const enHoras = m % 60 === 0;
+    setUnidad(enHoras ? "h" : "min");
+    setCantidad(String(enHoras ? m / 60 : m));
+  }, [profile]);
+  const minutosEscritos = (texto: string, u: "min" | "h"): number | null => {
+    const n = Number(texto.trim());
+    if (texto.trim() === "" || !Number.isFinite(n) || n <= 0) return null;
+    return Math.trunc(n) * (u === "h" ? 60 : 1);
+  };
 
   return (
     <Card>
@@ -367,7 +388,7 @@ function ProfileSection({
           <p className="text-[12px] text-text-3">
             Cuando tu equipo contesta o el agente pasa la conversación a una persona, la IA se
             pausa en ese chat. Si el cliente vuelve a escribir y nadie del equipo le ha escrito en
-            estas horas, la IA retoma sola.
+            ese tiempo, la IA retoma sola, sin avisarle al cliente.
           </p>
           <div className="flex flex-wrap items-center gap-2 text-sm">
             <span>Devolver la conversación a la IA si el equipo no escribe en</span>
@@ -376,20 +397,28 @@ function ProfileSection({
               type="number"
               inputMode="numeric"
               min={1}
-              max={720}
+              max={unidad === "h" ? 720 : 43200}
               className="h-8 w-20"
               placeholder="—"
-              value={form.reactivateAfterHours ?? ""}
+              value={cantidad}
               onChange={(e) => {
-                const v = e.target.value.trim();
-                const n = Number(v);
-                setForm({
-                  ...form,
-                  reactivateAfterHours: v === "" || !Number.isFinite(n) ? null : Math.trunc(n),
-                });
+                setCantidad(e.target.value);
+                setForm({ ...form, reactivateAfterMinutes: minutosEscritos(e.target.value, unidad) });
               }}
             />
-            <span>horas</span>
+            <select
+              aria-label="Unidad"
+              className="h-8 rounded-md border bg-background px-2 text-sm"
+              value={unidad}
+              onChange={(e) => {
+                const u = e.target.value === "min" ? "min" : "h";
+                setUnidad(u);
+                setForm({ ...form, reactivateAfterMinutes: minutosEscritos(cantidad, u) });
+              }}
+            >
+              <option value="min">minutos</option>
+              <option value="h">horas</option>
+            </select>
           </div>
           <p className="text-[12px] text-text-3">
             Vacío = nunca: la conversación sigue con tu equipo hasta que reactives la IA a mano.
@@ -400,7 +429,7 @@ function ProfileSection({
             // 034 — Solo lo de esta tarjeta: el formulario guarda una copia
             // del perfil de cuando se abrió, y mandarla entera pisaría las
             // herramientas cambiadas después en la tarjeta del rol.
-            const { name, tone, instructions, escalationRules, greeting, reactivateAfterHours } =
+            const { name, tone, instructions, escalationRules, greeting, reactivateAfterMinutes } =
               form;
             void onSave({
               name,
@@ -408,7 +437,7 @@ function ProfileSection({
               instructions,
               escalationRules,
               greeting,
-              reactivateAfterHours,
+              reactivateAfterMinutes,
             });
           }}
         >

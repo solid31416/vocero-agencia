@@ -466,7 +466,7 @@ export function InboxClient({
     async (patch: {
       aiEnabled?: boolean;
       reactivate?: boolean;
-      pauseFor?: "1h" | "manana" | "indefinida";
+      pauseFor?: "5min" | "1h" | "manana" | "indefinida";
     }) => {
       if (!selectedIdRef.current) return;
       await fetch(`/api/conversations/${selectedIdRef.current}`, {

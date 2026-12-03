@@ -13,9 +13,10 @@ import { addDaysISO, todayInTz, tzOffsetMinutes, zonedWallClockToUtc } from "@/l
  * temporizador: así la ventana de 24 h siempre está abierta cuando la IA
  * vuelve) se revisa:
  *
- *  · Traspaso a una persona (`handoff_at`): vuelve si el equipo lleva N horas
- *    sin escribir. N es del negocio (`agent_profile.reactivate_after_hours`);
- *    NULL = nunca. Nunca tras hostilidad.
+ *  · Traspaso a una persona (`handoff_at`): vuelve si el equipo lleva N
+ *    minutos sin escribir. N es del negocio
+ *    (`agent_profile.reactivate_after_minutes`; NULL = nunca; la barbería lo
+ *    pidió en 5 minutos el 2026-12-03). Nunca tras hostilidad.
  *  · Pausa manual con fecha (`ai_paused_until`): vuelve si ya venció. Sin
  *    fecha es indefinida.
  *  · Nunca en una conversación de prueba ni con el agente apagado.
@@ -27,8 +28,24 @@ import { addDaysISO, todayInTz, tzOffsetMinutes, zonedWallClockToUtc } from "@/l
 
 /** Un perfil nuevo nace con esto; el de una instalación que actualiza, en NULL. */
 export const HORAS_REACTIVACION_NUEVAS = 24;
+export const MINUTOS_REACTIVACION_NUEVOS = HORAS_REACTIVACION_NUEVAS * 60;
 /** Tope del ajuste: un mes. Más que eso es «nunca» con otro nombre. */
 export const HORAS_REACTIVACION_MAX = 720;
+export const MINUTOS_REACTIVACION_MAX = HORAS_REACTIVACION_MAX * 60;
+
+/**
+ * Los minutos del ajuste. `reactivate_after_hours` queda de antes (la versión
+ * anterior la lee si se vuelve atrás): sin minutos guardados, mandan las horas.
+ */
+export function minutosDeReactivacion(p: { minutos: number | null; horas: number | null }): number | null {
+  if (p.minutos !== null) return p.minutos;
+  return p.horas !== null ? p.horas * 60 : null;
+}
+
+/** Las horas que se guardan junto a los minutos, para volver atrás sin sorpresas. */
+export function horasParaVolverAtras(minutos: number | null): number | null {
+  return minutos === null ? null : Math.max(1, Math.round(minutos / 60));
+}
 /** «Hasta mañana» termina a esta hora, en la zona del negocio: cuando vuelve el equipo. */
 export const HORA_FIN_HASTA_MANANA = "09:00";
 
@@ -56,9 +73,10 @@ export type EstadoPausa = {
   lastTeamOutAt: Date | null;
 };
 
+/** `horas` solo cuando el ajuste es de horas enteras (así se lee en el hilo). */
 export type Vuelta = { motivo: MotivoVuelta; horas: number | null };
 
-const HORA = 3_600_000;
+const MINUTO = 60_000;
 
 /**
  * Pura: ¿vuelve la IA con el mensaje que acaba de escribir el cliente?
@@ -76,35 +94,36 @@ const HORA = 3_600_000;
  */
 export function decidirVuelta(
   c: EstadoPausa,
-  opts: { horas: number | null; now: Date }
+  opts: { minutos: number | null; now: Date }
 ): Vuelta | null {
   if (c.isTest) return null;
   const traspaso = c.handoffAt !== null;
   if (c.aiEnabled && !traspaso) return null;
 
-  const horas = opts.horas !== null && opts.horas > 0 ? opts.horas : null;
+  const minutos = opts.minutos !== null && opts.minutos > 0 ? opts.minutos : null;
+  const horas = minutos !== null && minutos % 60 === 0 ? minutos / 60 : null;
   const now = opts.now.getTime();
   const vigente = c.aiPausedUntil !== null && now < c.aiPausedUntil.getTime();
   const equipoReciente = (desde: number) =>
-    horas !== null && now - Math.max(desde, c.lastTeamOutAt?.getTime() ?? 0) < horas * HORA;
+    minutos !== null && now - Math.max(desde, c.lastTeamOutAt?.getTime() ?? 0) < minutos * MINUTO;
 
   if (traspaso) {
     if (vigente) return null;
     if (!(MOTIVOS_QUE_VUELVEN as readonly string[]).includes(c.handoffReason ?? "")) return null;
-    if (horas === null) return null;
+    if (minutos === null) return null;
     if (equipoReciente(c.handoffAt!.getTime())) return null;
     return { motivo: "sin_equipo", horas };
   }
 
   // Pausa manual sin traspaso: sin fecha es indefinida; con fecha, hasta que
-  // venza. Si alguien del equipo escribió en las últimas N horas, sigue
+  // venza. Si alguien del equipo escribió en los últimos N minutos, sigue
   // siendo suya.
   if (c.aiPausedUntil === null || vigente) return null;
   if (equipoReciente(0)) return null;
   return { motivo: "pausa_vencida", horas: null };
 }
 
-export type DuracionPausa = "1h" | "manana" | "indefinida";
+export type DuracionPausa = "5min" | "1h" | "manana" | "indefinida";
 
 /** Antes de esta hora local todavía es «esta noche»: «hasta mañana» es hoy a las 9:00. */
 const FIN_DE_LA_MADRUGADA = 5;
@@ -118,11 +137,12 @@ const FIN_DE_LA_MADRUGADA = 5;
  */
 export function finDePausa(duracion: DuracionPausa, tz: string, now = new Date()): Date | null {
   if (duracion === "indefinida") return null;
-  if (duracion === "1h") return new Date(now.getTime() + HORA);
+  if (duracion === "5min") return new Date(now.getTime() + 5 * MINUTO);
+  if (duracion === "1h") return new Date(now.getTime() + 60 * MINUTO);
   const horaLocal = new Date(now.getTime() + tzOffsetMinutes(now, tz) * 60_000).getUTCHours();
   const hoy = todayInTz(now, tz);
   const dia = horaLocal < FIN_DE_LA_MADRUGADA ? hoy : addDaysISO(hoy, 1);
-  return zonedWallClockToUtc(dia, HORA_FIN_HASTA_MANANA, tz) ?? new Date(now.getTime() + 24 * HORA);
+  return zonedWallClockToUtc(dia, HORA_FIN_HASTA_MANANA, tz) ?? new Date(now.getTime() + 24 * 60 * MINUTO);
 }
 
 /**
@@ -154,11 +174,14 @@ export async function anotarSalidaDelEquipo(
 async function ajusteDeReactivacion(organizationId: string) {
   const p = schema.agentProfile;
   const [row] = await getDb()
-    .select({ horas: p.reactivateAfterHours, encendido: p.enabled })
+    .select({ minutos: p.reactivateAfterMinutes, horas: p.reactivateAfterHours, encendido: p.enabled })
     .from(p)
     .where(scoped(p.organizationId, organizationId))
     .limit(1);
-  return { horas: row?.horas ?? null, encendido: row?.encendido ?? false };
+  return {
+    minutos: minutosDeReactivacion({ minutos: row?.minutos ?? null, horas: row?.horas ?? null }),
+    encendido: row?.encendido ?? false,
+  };
 }
 
 /**
@@ -174,7 +197,7 @@ export async function devolverALaIaSiToca(
   now: Date = new Date()
 ): Promise<Vuelta | null> {
   try {
-    const { horas, encendido } = await ajusteDeReactivacion(organizationId);
+    const { minutos, encendido } = await ajusteDeReactivacion(organizationId);
     if (!encendido) return null;
     const c = schema.conversation;
     return await getDb().transaction(async (tx) => {
@@ -184,7 +207,7 @@ export async function devolverALaIaSiToca(
         .where(scoped(c.organizationId, organizationId, eq(c.id, conversationId)))
         .for("update");
       if (!conv) return null;
-      const vuelta = decidirVuelta(conv, { horas, now });
+      const vuelta = decidirVuelta(conv, { minutos, now });
       if (!vuelta) return null;
       await tx
         .update(c)

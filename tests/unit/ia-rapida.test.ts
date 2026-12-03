@@ -20,7 +20,7 @@ describe("IA a la mano en el chat", () => {
     const boton = leer("src/components/inbox/ia-rapida.tsx");
     expect(boton).toMatch(/traspaso \? \{ reactivate: true \} : \{ aiEnabled: true \}/);
     expect(boton).toMatch(/\{ aiEnabled: false, pauseFor: o\.valor \}/);
-    for (const t of ["1 hora", "Hasta mañana", "Indefinida", "IA activa", "IA en pausa · Reanudar", "Humano · Reanudar IA"]) {
+    for (const t of ["5 minutos", "1 hora", "Hasta mañana", "Indefinida", "IA activa", "IA en pausa · Reanudar", "Humano · Reanudar IA"]) {
       expect(boton).toContain(t);
     }
   });

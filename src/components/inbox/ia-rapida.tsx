@@ -5,10 +5,11 @@ import { Bot, UserRound } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { ConversationDto } from "@/lib/types";
 
-type DuracionPausa = "1h" | "manana" | "indefinida";
+type DuracionPausa = "5min" | "1h" | "manana" | "indefinida";
 
 /** Las mismas tres duraciones que el panel de Detalles (076). */
 const OPCIONES_PAUSA: { valor: DuracionPausa; etiqueta: string }[] = [
+  { valor: "5min", etiqueta: "5 minutos" },
   { valor: "1h", etiqueta: "1 hora" },
   { valor: "manana", etiqueta: "Hasta mañana" },
   { valor: "indefinida", etiqueta: "Indefinida" },
