@@ -1,8 +1,13 @@
 import { sql } from "drizzle-orm";
-import { integer, pgTable, text, timestamp } from "drizzle-orm/pg-core";
+import { boolean, integer, pgTable, text, timestamp } from "drizzle-orm/pg-core";
 import { getDb } from "@/lib/db";
 import { scoped } from "@/lib/db/tenant";
-import { ESPERA_MAX_MIN, ESPERA_MIN_MIN, ESPERA_POR_MARCAR_MIN } from "@/lib/por-marcar";
+import {
+  ESPERA_MAX_MIN,
+  ESPERA_MIN_MIN,
+  ESPERA_POR_MARCAR_MIN,
+  MARCAR_SOLA_POR_DEFECTO,
+} from "@/lib/por-marcar";
 
 /**
  * Barbería — el tiempo de espera de «Por marcar», por barbería.
@@ -14,6 +19,8 @@ import { ESPERA_MAX_MIN, ESPERA_MIN_MIN, ESPERA_POR_MARCAR_MIN } from "@/lib/por
 export const porMarcarConfig = pgTable("agencia_por_marcar_config", {
   organizationId: text("organization_id").primaryKey(),
   esperaMin: integer("espera_min").notNull(),
+  /** 2026-12-03 — Al terminar el día, lo que nadie marcó queda como «Asistió». */
+  marcarSola: boolean("marcar_sola").notNull().default(MARCAR_SOLA_POR_DEFECTO),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
 
@@ -27,6 +34,11 @@ function asegurarTabla(): Promise<void> {
         espera_min integer NOT NULL,
         updated_at timestamp NOT NULL DEFAULT now()
       )`
+    )
+    .then(() =>
+      getDb().execute(
+        sql`ALTER TABLE agencia_por_marcar_config ADD COLUMN IF NOT EXISTS marcar_sola boolean NOT NULL DEFAULT true`
+      )
     )
     .then(() => undefined)
     .catch((err) => {
@@ -51,6 +63,32 @@ export async function leerEspera(organizationId: string): Promise<number> {
     console.error("[por-marcar] no se pudo leer la espera:", err);
     return ESPERA_POR_MARCAR_MIN;
   }
+}
+
+/** ¿Esta barbería marca «Asistió» sola al terminar el día? Ante una falla, no (no se toca nada). */
+export async function leerMarcarSola(organizationId: string): Promise<boolean> {
+  try {
+    await asegurarTabla();
+    const [fila] = await getDb()
+      .select({ marcarSola: porMarcarConfig.marcarSola })
+      .from(porMarcarConfig)
+      .where(scoped(porMarcarConfig.organizationId, organizationId))
+      .limit(1);
+    return fila ? fila.marcarSola : MARCAR_SOLA_POR_DEFECTO;
+  } catch (err) {
+    console.error("[por-marcar] no se pudo leer «marcar sola»:", err);
+    return false;
+  }
+}
+
+export async function guardarMarcarSola(organizationId: string, marcarSola: boolean): Promise<boolean> {
+  await asegurarTabla();
+  const esperaMin = await leerEspera(organizationId);
+  await getDb()
+    .insert(porMarcarConfig)
+    .values({ organizationId, esperaMin, marcarSola, updatedAt: new Date() })
+    .onConflictDoUpdate({ target: porMarcarConfig.organizationId, set: { marcarSola, updatedAt: new Date() } });
+  return marcarSola;
 }
 
 export async function guardarEspera(organizationId: string, esperaMin: number): Promise<number> {

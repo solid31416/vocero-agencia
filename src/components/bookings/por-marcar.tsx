@@ -5,7 +5,7 @@ import { Check, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useEvents } from "@/components/use-events";
-import { ESPERA_MAX_MIN, ESPERA_MIN_MIN, ESPERA_POR_MARCAR_MIN } from "@/lib/por-marcar";
+import { ESPERA_MAX_MIN, ESPERA_MIN_MIN, ESPERA_POR_MARCAR_MIN, MARCAR_SOLA_POR_DEFECTO } from "@/lib/por-marcar";
 import { longDayLabel } from "@/lib/time/calendar";
 import { dayIsoInTz } from "@/lib/time/slots";
 import { cn } from "@/lib/utils";
@@ -31,15 +31,19 @@ export function PorMarcarClient({ timezone }: { timezone: string }) {
   const [espera, setEspera] = useState(ESPERA_POR_MARCAR_MIN);
   const [borrador, setBorrador] = useState(String(ESPERA_POR_MARCAR_MIN));
   const [puedeEditar, setPuedeEditar] = useState(false);
+  // Al terminar el día, lo que nadie marcó queda como «Asistió» (se puede apagar).
+  const [marcarSola, setMarcarSola] = useState(MARCAR_SOLA_POR_DEFECTO);
+  const [avisoSola, setAvisoSola] = useState<{ ok: boolean; texto: string } | null>(null);
   const [guardando, setGuardando] = useState(false);
   const [aviso, setAviso] = useState<{ ok: boolean; texto: string } | null>(null);
 
   useEffect(() => {
     void fetch("/api/settings/por-marcar")
       .then((r) => (r.ok ? r.json() : null))
-      .then((d: { esperaMin: number; puedeEditar: boolean } | null) => {
+      .then((d: { esperaMin: number; marcarSola?: boolean; puedeEditar: boolean } | null) => {
         if (!d) return;
         setEspera(d.esperaMin);
+        if (typeof d.marcarSola === "boolean") setMarcarSola(d.marcarSola);
         setBorrador(String(d.esperaMin));
         setPuedeEditar(d.puedeEditar);
       })
@@ -106,6 +110,21 @@ export function PorMarcarClient({ timezone }: { timezone: string }) {
     void cargar();
   }
 
+  async function cambiarMarcarSola(valor: boolean) {
+    setMarcarSola(valor);
+    setAvisoSola(null);
+    const res = await fetch("/api/settings/por-marcar", {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ marcarSola: valor }),
+    }).catch(() => null);
+    if (!res?.ok) {
+      setMarcarSola(!valor);
+      return setAvisoSola({ ok: false, texto: "No se pudo guardar" });
+    }
+    setAvisoSola({ ok: true, texto: "Guardado" });
+  }
+
   return (
     <div className="flex h-full min-h-0 flex-col">
       <header className="border-b px-4 py-3 sm:px-6 sm:py-4">
@@ -148,6 +167,27 @@ export function PorMarcarClient({ timezone }: { timezone: string }) {
             </span>
           )}
           {!valida && <span className="text-xs text-danger-text">De {ESPERA_MIN_MIN} a {ESPERA_MAX_MIN} minutos</span>}
+        </div>
+
+        <div className="mt-2 flex max-w-2xl flex-wrap items-center gap-2 rounded-md border px-3 py-2 text-sm" data-marcar-sola={marcarSola}>
+          <label className="flex items-center gap-2 font-medium">
+            <input
+              type="checkbox"
+              checked={marcarSola}
+              disabled={!puedeEditar}
+              onChange={(e) => void cambiarMarcarSola(e.target.checked)}
+              className="h-4 w-4"
+            />
+            ✔ Marcar «Asistió» sola al terminar el día
+          </label>
+          <span className="text-text-2">
+            A medianoche, las citas que nadie marcó quedan como «Asistió». Tú solo marca a los que no vinieron.
+          </span>
+          {avisoSola && (
+            <span role="status" className={cn("text-xs", avisoSola.ok ? "text-success-text" : "text-danger-text")}>
+              {avisoSola.texto}
+            </span>
+          )}
         </div>
 
         {error && (

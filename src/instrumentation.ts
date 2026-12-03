@@ -32,5 +32,8 @@ export async function register(): Promise<void> {
     // Barbería: la IA vuelve sola a los minutos de «Cuándo vuelve la IA», con reloj.
     const { iniciarRelojIaVuelve } = await import("./server/inbox/ia-vuelve-reloj");
     iniciarRelojIaVuelve();
+    // Barbería: lo que nadie marcó se marca solo «Asistió» al terminar el día.
+    const { iniciarMarcarSola } = await import("./server/por-marcar/marcar-sola");
+    iniciarMarcarSola();
   }
 }
