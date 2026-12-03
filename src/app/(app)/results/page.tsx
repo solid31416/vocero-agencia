@@ -6,7 +6,8 @@ import { businessTimezone } from "@/server/analytics/period";
 import { ResultsClient } from "@/components/results/results-client";
 // Módulo de la agencia — contador de mensajes (CONTADOR_MENSAJES).
 import Link from "next/link";
-import { MessageSquare } from "lucide-react";
+import { HandCoins, MessageSquare } from "lucide-react";
+import { canConfigure } from "@/lib/auth/roles";
 import { contadorEnabled } from "@/server/contador-mensajes/flag";
 
 export const dynamic = "force-dynamic";
@@ -31,14 +32,26 @@ export default async function ResultsPage() {
       today={todayInTz(new Date(), timezone)}
       timezone={timezone}
       accionExtra={
-        contadorEnabled() ? (
-          <Link
-            href="/results/mensajes"
-            className="inline-flex h-9 items-center gap-1.5 rounded-md border px-3 text-sm font-medium hover:bg-accent"
-          >
-            <MessageSquare className="h-4 w-4" aria-hidden /> Mensajes y costo de WhatsApp
-          </Link>
-        ) : null
+        <>
+          {/* Barbería (2026-12-03) — lo ven el administrador y el power user. */}
+          {agendaEnabled() && canConfigure(session.role) && (
+            <Link
+              href="/results/comision"
+              className="inline-flex h-9 items-center gap-1.5 rounded-md border px-3 text-sm font-medium hover:bg-accent"
+              data-ir-comision
+            >
+              <HandCoins className="h-4 w-4" aria-hidden /> Comisión por agendar
+            </Link>
+          )}
+          {contadorEnabled() && (
+            <Link
+              href="/results/mensajes"
+              className="inline-flex h-9 items-center gap-1.5 rounded-md border px-3 text-sm font-medium hover:bg-accent"
+            >
+              <MessageSquare className="h-4 w-4" aria-hidden /> Mensajes y costo de WhatsApp
+            </Link>
+          )}
+        </>
       }
     />
   );
