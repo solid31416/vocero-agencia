@@ -23,6 +23,10 @@ import {
   type ResumenResenas,
 } from "@/lib/resenas";
 import { HORAS_DE_ENVIO } from "@/lib/vuelve";
+import { GRATIS_SERVICIO, TARIFAS_MX } from "@/lib/contador-mensajes";
+
+/** Precio de Meta en pesos, p. ej. «$0.73». */
+const pesos = (n: number) => `$${n.toFixed(2)}`;
 
 /**
  * Barbería — «Califícanos», en Ajustes → Plantillas → Avisos automáticos.
@@ -246,7 +250,7 @@ export function ResenasCard() {
             onChange={(e) => elegirPlantilla(e.target.value)}
             className="h-9 w-full rounded-md border border-input bg-background px-2 text-sm"
           >
-            <option value="">Sin plantilla: solo se pregunta con la ventana abierta (gratis)</option>
+            <option value="">Sin plantilla: solo se pregunta con la ventana abierta</option>
             {datos.plantillas.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name} ({p.language})
@@ -269,8 +273,10 @@ export function ResenasCard() {
             ))}
           <p className="text-xs text-muted-foreground">
             Si el cliente contestó el recordatorio de su cita, la ventana suele seguir abierta y la
-            pregunta sale gratis. Pon un recordatorio unas 2 horas antes de la cita para que eso pase más
-            seguido. Para los demás hace falta una plantilla aprobada (Meta la cobra).{" "}
+            pregunta cuenta como respuesta normal: gratis hasta {GRATIS_SERVICIO.toLocaleString("es-MX")} al
+            mes por número, y después {pesos(TARIFAS_MX.service)} cada una. Pon un recordatorio unas 2 horas
+            antes de la cita para que eso pase más seguido. Para los demás hace falta una plantilla
+            aprobada, que Meta cobra siempre (una de Marketing, {pesos(TARIFAS_MX.marketing)} cada una).{" "}
             <SoloAdministracion fallback="Quien te da soporte prepara la plantilla con este texto:">
               Crea una en{" "}
               <Link href="/settings/templates" className="font-medium text-brand-text underline underline-offset-2">

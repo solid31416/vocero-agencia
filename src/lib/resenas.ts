@@ -12,7 +12,8 @@ import { primerNombre } from "@/lib/recordatorios";
  * se le avisa al dueño para que lo atienda.
  *
  * Ventana de 24 h abierta (lo normal si contestó el recordatorio) → una lista
- * con las 5 calificaciones, gratis. Cerrada → la plantilla aprobada; sin
+ * con las 5 calificaciones (respuesta normal: gratis hasta 1,000 al mes, ver
+ * `GRATIS_SERVICIO`). Cerrada → la plantilla aprobada; sin
  * plantilla no se manda.
  *
  * Aquí viven las reglas puras (sin base ni red) para poder probarlas.
