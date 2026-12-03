@@ -423,7 +423,7 @@ export const conversation = pgTable(
 /**
  * 076 — Cada vez que la IA volvió SOLA a una conversación en pausa.
  *
- * El hilo lo pinta («La IA volvió a atender (pasaron 24 h desde la pausa)»)
+ * El hilo lo pinta («La IA volvió a atender (24 h sin respuesta del equipo)»)
  * junto con la pausa que terminó: al volver, `handoff_at` se borra y sin esta
  * fila el hilo ya no diría que hubo una persona. Solo ids, horas y motivos.
  */

@@ -13,19 +13,19 @@ import { addDaysISO, todayInTz, tzOffsetMinutes, zonedWallClockToUtc } from "@/l
  * temporizador: así la ventana de 24 h siempre está abierta cuando la IA
  * vuelve) se revisa:
  *
- *  · Traspaso a una persona (`handoff_at`): vuelve cuando pasaron N minutos
- *    desde que se pausó, conteste o no el equipo (la barbería lo pidió así el
- *    2026-12-03: «si contesto o no, que en 5 minutos se reactive»). N es del
- *    negocio (`agent_profile.reactivate_after_minutes`; NULL = nunca).
- *    Nunca tras hostilidad.
+ *  · Traspaso a una persona (`handoff_at`): vuelve si el equipo lleva N
+ *    minutos sin escribir. N es del negocio
+ *    (`agent_profile.reactivate_after_minutes`; NULL = nunca; la barbería lo
+ *    pidió en 5 minutos el 2026-12-03, contados desde el ÚLTIMO mensaje del
+ *    equipo: cada mensaje de un colaborador los reinicia). Nunca tras
+ *    hostilidad.
  *  · Pausa manual con fecha (`ai_paused_until`): vuelve si ya venció. Sin
  *    fecha es indefinida.
  *  · Nunca en una conversación de prueba ni con el agente apagado.
  *
- * `last_team_out_at` se sigue anotando, pero desde el 2026-12-03 ya NO frena
- * la vuelta: la barbería quiere que la IA vuelva a los N minutos de la pausa
- * aunque el equipo siga escribiendo. Anota CUALQUIER salida de una persona
- * (Bandeja, API v1, eco del teléfono) y ninguna automática.
+ * `last_team_out_at` cuida que no vuelva a una conversación que el equipo
+ * sigue llevando: cuenta CUALQUIER salida de una persona (Bandeja, API v1, eco
+ * del teléfono) y ninguna automática.
  */
 
 /** Un perfil nuevo nace con esto; el de una instalación que actualiza, en NULL. */
@@ -86,7 +86,7 @@ const MINUTO = 60_000;
  * Dos pausas distintas, que se leen así:
  *  · Traspaso (`handoff_at`): lo abre el agente al escalar o una persona al
  *    contestar. Contestar también apaga `ai_enabled`, así que con traspaso esa
- *    bandera no dice nada; lo que manda es la regla de los N minutos. Si además
+ *    bandera no dice nada; lo que manda es la regla de las N horas. Si además
  *    hay una pausa con fecha todavía vigente (el dueño pausó una hora y luego
  *    contestó), se espera a que venza.
  *  · Pausa manual del panel (`ai_enabled = false` sin traspaso): con fecha,
@@ -106,19 +106,22 @@ export function decidirVuelta(
   const horas = minutos !== null && minutos % 60 === 0 ? minutos / 60 : null;
   const now = opts.now.getTime();
   const vigente = c.aiPausedUntil !== null && now < c.aiPausedUntil.getTime();
+  const equipoReciente = (desde: number) =>
+    minutos !== null && now - Math.max(desde, c.lastTeamOutAt?.getTime() ?? 0) < minutos * MINUTO;
 
   if (traspaso) {
     if (vigente) return null;
     if (!(MOTIVOS_QUE_VUELVEN as readonly string[]).includes(c.handoffReason ?? "")) return null;
     if (minutos === null) return null;
-    // Desde la pausa, no desde el último mensaje del equipo: contestar no la alarga.
-    if (now - c.handoffAt!.getTime() < minutos * MINUTO) return null;
+    if (equipoReciente(c.handoffAt!.getTime())) return null;
     return { motivo: "sin_equipo", horas };
   }
 
   // Pausa manual sin traspaso: sin fecha es indefinida; con fecha, hasta que
-  // venza, escriba o no el equipo.
+  // venza. Si alguien del equipo escribió en los últimos N minutos, sigue
+  // siendo suya.
   if (c.aiPausedUntil === null || vigente) return null;
+  if (equipoReciente(0)) return null;
   return { motivo: "pausa_vencida", horas: null };
 }
 

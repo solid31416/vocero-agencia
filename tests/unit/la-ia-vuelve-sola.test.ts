@@ -29,15 +29,15 @@ function estado(o: Partial<EstadoPausa> = {}): EstadoPausa {
 }
 
 describe("decidirVuelta — traspaso a una persona", () => {
-  it("vuelve cuando pasaron N desde la pausa", () => {
+  it("vuelve si el equipo lleva N horas sin escribir", () => {
     const c = estado({ handoffAt: hace(30), handoffReason: "manual_reply", lastTeamOutAt: hace(25) });
     expect(decidirVuelta(c, { minutos: 24 * 60, now: AHORA })).toEqual({ motivo: "sin_equipo", horas: 24 });
   });
 
-  it("contestar no alarga la pausa: cuenta desde el traspaso (barbería, 2026-12-03)", () => {
-    // El equipo contestó hace 2 h en un traspaso de hace 3 días: igual vuelve.
+  it("antes de N horas sigue en pausa, aunque el traspaso sea viejo", () => {
+    // El equipo contestó hace 2 h en un traspaso de hace 3 días: la lleva una persona.
     const c = estado({ handoffAt: hace(72), handoffReason: "manual_reply", lastTeamOutAt: hace(2) });
-    expect(decidirVuelta(c, { minutos: 24 * 60, now: AHORA })).toEqual({ motivo: "sin_equipo", horas: 24 });
+    expect(decidirVuelta(c, { minutos: 24 * 60, now: AHORA })).toBeNull();
   });
 
   it("contestar apaga ai_enabled: con traspaso esa bandera no cuenta", () => {
@@ -91,9 +91,9 @@ describe("decidirVuelta — pausa manual con fecha", () => {
     expect(decidirVuelta(c, { minutos: 1 * 60, now: AHORA })).toBeNull();
   });
 
-  it("vencida, vuelve aunque el equipo haya escrito hace poco (barbería, 2026-12-03)", () => {
+  it("vencida, pero el equipo escribió hace poco por un camino que no pausa: sigue con el equipo", () => {
     const c = estado({ aiEnabled: false, aiPausedUntil: hace(1), lastTeamOutAt: hace(0.5) });
-    expect(decidirVuelta(c, { minutos: 24 * 60, now: AHORA })?.motivo).toBe("pausa_vencida");
+    expect(decidirVuelta(c, { minutos: 24 * 60, now: AHORA })).toBeNull();
   });
 
   it("vencida con traspaso: manda la regla del equipo", () => {
@@ -139,9 +139,9 @@ describe("valores por defecto y textos", () => {
   });
 
   it("el hilo dice por qué volvió", () => {
-    expect(textoVuelta("sin_equipo", 24)).toBe("La IA volvió a atender (pasaron 24 h desde la pausa)");
+    expect(textoVuelta("sin_equipo", 24)).toBe("La IA volvió a atender (24 h sin respuesta del equipo)");
     expect(textoVuelta("pausa_vencida", null)).toBe("La IA volvió a atender (terminó la pausa)");
-    expect(textoVuelta("sin_equipo", null)).toBe("La IA volvió a atender (pasó el tiempo de la pausa)");
+    expect(textoVuelta("sin_equipo", null)).toBe("La IA volvió a atender (el equipo dejó de escribir)");
   });
 });
 
@@ -155,13 +155,8 @@ describe("la IA vuelve a los 5 minutos", () => {
     expect(decidirVuelta(c, { minutos: 5, now: AHORA })).toEqual({ motivo: "sin_equipo", horas: null });
   });
 
-  it("conteste o no el equipo: a los 5 minutos de la pausa vuelve", () => {
-    const c = estado({ aiEnabled: false, handoffAt: haceMin(30), handoffReason: "manual_reply", lastTeamOutAt: haceMin(1) });
-    expect(decidirVuelta(c, { minutos: 5, now: AHORA })?.motivo).toBe("sin_equipo");
-  });
-
-  it("antes de 5 minutos desde la pausa, sigue en pausa", () => {
-    const c = estado({ aiEnabled: false, handoffAt: haceMin(4), handoffReason: "manual_reply", lastTeamOutAt: haceMin(4) });
+  it("si el equipo escribió hace menos de 5 minutos, sigue en pausa", () => {
+    const c = estado({ aiEnabled: false, handoffAt: haceMin(30), handoffReason: "manual_reply", lastTeamOutAt: haceMin(4) });
     expect(decidirVuelta(c, { minutos: 5, now: AHORA })).toBeNull();
   });
 
