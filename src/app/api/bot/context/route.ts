@@ -147,6 +147,10 @@ export async function GET(req: Request) {
       // aunque el flag siga en true.
       aiEnabled: conversation.aiEnabled && !conversation.handoffAt,
       handoffAt: conversation.handoffAt?.toISOString() ?? null,
+      // Barbería (2026-12-03) — Cuándo escribió por última vez una persona del
+      // equipo. Con la IA que vuelve sola a los minutos, el seguimiento del
+      // cerebro lo usa para no empujar a un cliente que ya atendió una persona.
+      lastTeamOutAt: conversation.lastTeamOutAt?.toISOString() ?? null,
       // 022: la ventana es la del canal de la conversación.
       windowOpen: isWindowOpen(
         conversation.lastInboundAt,

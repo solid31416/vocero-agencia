@@ -5,7 +5,9 @@ import { scoped } from "@/lib/db/tenant";
 import { addDaysISO, todayInTz, tzOffsetMinutes, zonedWallClockToUtc } from "@/lib/time/slots";
 
 /**
- * 076 — La IA vuelve sola a una conversación en pausa.
+ * 076 — La IA vuelve sola a una conversación en pausa. (Barbería, 2026-12-03:
+ * además de cuando el cliente escribe, lo revisa un reloj cada minuto,
+ * `ia-vuelve-reloj.ts`, para que la pastilla cambie sola.)
  *
  * Antes una pausa no caducaba nunca: si el agente escalaba o alguien del
  * equipo contestaba, ese cliente se quedaba sin IA para siempre, aunque nadie

@@ -29,5 +29,8 @@ export async function register(): Promise<void> {
     // Barbería: «Califícanos», reseñas en Google (va con RECORDATORIOS_CITAS).
     const { iniciarResenas } = await import("./server/resenas/worker");
     iniciarResenas();
+    // Barbería: la IA vuelve sola a los minutos de «Cuándo vuelve la IA», con reloj.
+    const { iniciarRelojIaVuelve } = await import("./server/inbox/ia-vuelve-reloj");
+    iniciarRelojIaVuelve();
   }
 }
