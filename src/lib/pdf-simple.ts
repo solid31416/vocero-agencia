@@ -117,7 +117,7 @@ export class DocumentoPdf {
   }
 
   /** Los bytes del PDF. */
-  generar(titulo = ""): Uint8Array {
+  generar(titulo = ""): Uint8Array<ArrayBuffer> {
     const objetos: string[] = [];
     // 1 catálogo · 2 páginas · 3 Helvetica · 4 Helvetica-Bold · 5 info · luego (contenido, página) por página
     const n = this.paginas.length;
@@ -153,7 +153,7 @@ export class DocumentoPdf {
 }
 
 /** Todo lo que escribimos ya es ASCII o Latin-1 (un byte por carácter). */
-function bytesLatin1(s: string): Uint8Array {
+function bytesLatin1(s: string): Uint8Array<ArrayBuffer> {
   const out = new Uint8Array(s.length);
   for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i) & 0xff;
   return out;

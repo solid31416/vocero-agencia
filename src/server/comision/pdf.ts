@@ -37,7 +37,7 @@ const COLUMNAS: { titulo: string; ancho: number }[] = [
   { titulo: "Estado", ancho: 46 },
 ];
 
-export function pdfComision(r: ReporteComision): Uint8Array {
+export function pdfComision(r: ReporteComision): Uint8Array<ArrayBuffer> {
   const doc = new DocumentoPdf();
   let y = CARTA.alto - MARGEN;
 
