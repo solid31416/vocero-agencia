@@ -7,7 +7,8 @@ import { ResultsClient } from "@/components/results/results-client";
 // Módulo de la agencia — contador de mensajes (CONTADOR_MENSAJES).
 import Link from "next/link";
 import { HandCoins, MessageSquare } from "lucide-react";
-import { canConfigure } from "@/lib/auth/roles";
+import { puedeVerComision } from "@/lib/comision";
+import { leerVisibleAdmin } from "@/server/comision/store";
 import { contadorEnabled } from "@/server/contador-mensajes/flag";
 
 export const dynamic = "force-dynamic";
@@ -26,6 +27,9 @@ export default async function ResultsPage() {
   const session = await getSessionOrNull();
   if (!session) redirect("/login");
   const timezone = await businessTimezone(session.organizationId);
+  // Barbería — la comisión: el power user siempre; el dueño, si se la encendieron.
+  const verComision =
+    agendaEnabled() && puedeVerComision(session.role, await leerVisibleAdmin(session.organizationId));
   return (
     <ResultsClient
       agenda={agendaEnabled()}
@@ -33,8 +37,7 @@ export default async function ResultsPage() {
       timezone={timezone}
       accionExtra={
         <>
-          {/* Barbería (2026-12-03) — lo ven el administrador y el power user. */}
-          {agendaEnabled() && canConfigure(session.role) && (
+          {verComision && (
             <Link
               href="/results/comision"
               className="inline-flex h-9 items-center gap-1.5 rounded-md border px-3 text-sm font-medium hover:bg-accent"

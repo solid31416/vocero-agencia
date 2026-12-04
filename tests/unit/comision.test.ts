@@ -7,6 +7,7 @@ import {
   mesSchema,
   moverMes,
   nombreMes,
+  puedeVerComision,
   totalComision,
   type ReporteComision,
 } from "@/lib/comision";
@@ -15,8 +16,9 @@ import { fechaCorta, pdfComision } from "@/server/comision/pdf";
 
 /**
  * Barbería (2026-12-03) — «Comisión por agendar»: un monto fijo por cada cita
- * que aparta Peter, asista o no el cliente. Solo el power user cambia el monto;
- * el administrador lo ve; los dos bajan el PDF.
+ * que aparta Peter, asista o no el cliente. El power user la ve siempre y
+ * cambia el monto y si el dueño la ve; el dueño (admin) la ve y baja el PDF
+ * solo si se la encendieron (2026-12-04, apagado por defecto).
  */
 
 const leer = (r: string) => readFileSync(path.resolve(__dirname, "../..", r), "utf8");
@@ -27,6 +29,7 @@ function reporte(n: number, extra: Partial<ReporteComision> = {}): ReporteComisi
     mes: "2026-11",
     timezone: "America/Mexico_City",
     pesosPorCitaCents: 2500,
+    visibleAdmin: false,
     citas: Array.from({ length: n }, (_, i) => ({
       id: `bk_${i}`,
       apartadaEn: "2026-11-03T18:00:00.000Z",
@@ -59,6 +62,12 @@ describe("el cálculo", () => {
     expect(comisionSchema.safeParse({ pesosPorCita: 1_000_000 }).success).toBe(false);
   });
 
+  it("se puede cambiar solo la visibilidad, pero no mandar nada", () => {
+    expect(comisionSchema.safeParse({ visibleAdmin: true }).success).toBe(true);
+    expect(comisionSchema.safeParse({ visibleAdmin: "si" }).success).toBe(false);
+    expect(comisionSchema.safeParse({}).success).toBe(false);
+  });
+
   it("los meses", () => {
     expect(mesSchema.safeParse("2026-11").success).toBe(true);
     expect(mesSchema.safeParse("2026-13").success).toBe(false);
@@ -85,12 +94,36 @@ describe("qué cuenta (independiente de si asistió)", () => {
 });
 
 describe("permisos", () => {
-  it("ver: administrador y power user · cambiar: solo power user", () => {
+  it("el power user siempre; el dueño solo si se la encendieron; el equipo nunca", () => {
+    expect(puedeVerComision("owner", false)).toBe(true);
+    expect(puedeVerComision("owner", true)).toBe(true);
+    expect(puedeVerComision("admin", false)).toBe(false);
+    expect(puedeVerComision("admin", true)).toBe(true);
+    expect(puedeVerComision("member", true)).toBe(false);
+    expect(puedeVerComision(null, true)).toBe(false);
+  });
+
+  it("cambiar (monto y visibilidad): solo power user", () => {
     const api = leer("src/app/api/comision/route.ts");
-    expect(api).toMatch(/export const GET = withAdmin\(/);
-    expect(api).toMatch(/export const PUT = withPowerUser\(/);
+    expect(api).toContain("export const PUT = withPowerUser(");
     expect(api).toContain("puedeEditar: esPowerUser(session.role)");
-    expect(leer("src/app/api/comision/pdf/route.ts")).toMatch(/export const GET = withAdmin\(/);
+  });
+
+  it("la pantalla, el botón de Resultados, la API y el PDF revisan la visibilidad", () => {
+    for (const r of [
+      "src/app/api/comision/route.ts",
+      "src/app/api/comision/pdf/route.ts",
+      "src/app/(app)/results/comision/page.tsx",
+      "src/app/(app)/results/page.tsx",
+    ]) {
+      expect(leer(r), r).toContain("puedeVerComision(session.role, await leerVisibleAdmin(session.organizationId))");
+    }
+  });
+
+  it("apagada por defecto", () => {
+    const store = leer("src/server/comision/store.ts");
+    expect(store).toContain("visible_admin boolean NOT NULL DEFAULT false");
+    expect(store).toContain("{ pesosPorCitaCents: 0, visibleAdmin: false }");
   });
 });
 

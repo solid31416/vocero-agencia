@@ -6,6 +6,7 @@ import { ArrowLeft, ChevronLeft, ChevronRight, Download } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { NumeroInput } from "@/components/ui/numero-input";
 import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
 import { Section } from "@/components/results/section";
 import {
   ESTADO_CITA,
@@ -19,7 +20,9 @@ import {
 /**
  * Barbería (2026-12-03) — Resultados → Comisión por agendar.
  * Cuántas citas apartó Peter en el mes y cuánto se cobra por ellas.
- * El power user cambia el monto; el administrador solo lo ve. Los dos bajan el PDF.
+ * El power user la ve siempre, cambia el monto y decide si el dueño de la
+ * barbería la ve (2026-12-04). El dueño, si se la encendieron, la ve y baja el
+ * PDF, pero no cambia nada.
  */
 
 type Dto = ReporteComision & { puedeEditar: boolean };
@@ -41,6 +44,8 @@ export function Comision({ mesInicial }: { mesInicial: string }) {
   const [monto, setMonto] = useState(0);
   const [guardando, setGuardando] = useState(false);
   const [aviso, setAviso] = useState<{ ok: boolean; texto: string } | null>(null);
+  const [cambiandoVisible, setCambiandoVisible] = useState(false);
+  const [avisoVisible, setAvisoVisible] = useState<string | null>(null);
 
   const cargar = useCallback(async (m: string) => {
     const res = await fetch(`/api/comision?mes=${m}`).catch(() => null);
@@ -70,6 +75,23 @@ export function Comision({ mesInicial }: { mesInicial: string }) {
     }
     setAviso({ ok: true, texto: "Guardado" });
     void cargar(mes);
+  }
+
+  async function cambiarVisible(visibleAdmin: boolean) {
+    if (!d) return;
+    setCambiandoVisible(true);
+    setAvisoVisible(null);
+    setD({ ...d, visibleAdmin });
+    const res = await fetch("/api/comision", {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ visibleAdmin }),
+    }).catch(() => null);
+    setCambiandoVisible(false);
+    if (!res?.ok) {
+      setD({ ...d, visibleAdmin: !visibleAdmin });
+      setAvisoVisible("No se pudo guardar. Intenta de nuevo.");
+    }
   }
 
   const cargando = !d && !error;
@@ -111,6 +133,31 @@ export function Comision({ mesInicial }: { mesInicial: string }) {
       </header>
 
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-3 sm:p-6">
+        {d?.puedeEditar && (
+          <div
+            className="flex flex-wrap items-center gap-3 rounded-lg border bg-subtle px-4 py-3"
+            data-comision-visible={d.visibleAdmin}
+          >
+            <Switch
+              checked={d.visibleAdmin}
+              onCheckedChange={(v) => void cambiarVisible(v)}
+              disabled={cambiandoVisible}
+              label="El dueño de la barbería ve la comisión"
+            />
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-medium">
+                {d.visibleAdmin ? "El dueño de la barbería la ve" : "Solo tú la ves"}
+              </p>
+              <p className="text-xs text-text-3">
+                {d.visibleAdmin
+                  ? "Le sale el botón «Comisión por agendar» en Resultados y puede bajar el PDF. No puede cambiar el monto."
+                  : "Enciéndelo para que el dueño vea esta pantalla y baje el PDF. El monto solo lo cambias tú."}
+              </p>
+            </div>
+            {avisoVisible && <span className="text-xs text-danger-text">{avisoVisible}</span>}
+          </div>
+        )}
+
         <div className="grid gap-4 lg:grid-cols-12">
           <div className="lg:col-span-7">
             <Section

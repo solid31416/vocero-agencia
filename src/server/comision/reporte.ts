@@ -40,7 +40,7 @@ export async function reporteComision(
   const { inicio, fin } = limitesDelMes(elMes, timezone);
   const b = schema.booking;
 
-  const [filas, pesosPorCitaCents, marca] = await Promise.all([
+  const [filas, config, marca] = await Promise.all([
     getDb()
       .select({
         id: b.id,
@@ -94,10 +94,11 @@ export async function reporteComision(
   return {
     mes: elMes,
     timezone,
-    pesosPorCitaCents,
+    pesosPorCitaCents: config.pesosPorCitaCents,
+    visibleAdmin: config.visibleAdmin,
     citas,
     canceladas,
-    totalCents: totalComision(citas.length, pesosPorCitaCents),
+    totalCents: totalComision(citas.length, config.pesosPorCitaCents),
     negocio: marca.name,
     generadoEn: ahora.toISOString(),
   };

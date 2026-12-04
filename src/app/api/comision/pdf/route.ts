@@ -1,14 +1,21 @@
 import { apiError, withAdmin } from "@/lib/api";
-import { mesSchema } from "@/lib/comision";
+import { mesSchema, puedeVerComision } from "@/lib/comision";
 import { agendaDisabledResponse, agendaEnabled } from "@/server/agenda/flag";
 import { pdfComision } from "@/server/comision/pdf";
 import { reporteComision } from "@/server/comision/reporte";
+import { leerVisibleAdmin } from "@/server/comision/store";
 
 export const dynamic = "force-dynamic";
 
-/** Barbería (2026-12-03) — el reporte de «Comisión por agendar» en PDF (admin y power user). */
+/**
+ * Barbería (2026-12-03) — el reporte de «Comisión por agendar» en PDF.
+ * El power user siempre; el administrador, solo si se la encendieron.
+ */
 export const GET = withAdmin(async (session, req: Request) => {
   if (!agendaEnabled()) return agendaDisabledResponse();
+  if (!puedeVerComision(session.role, await leerVisibleAdmin(session.organizationId))) {
+    return apiError(404, "not_found", "No encontrado");
+  }
   const mes = new URL(req.url).searchParams.get("mes");
   if (mes !== null && !mesSchema.safeParse(mes).success) {
     return apiError(422, "invalid_month", "El mes va como AAAA-MM");

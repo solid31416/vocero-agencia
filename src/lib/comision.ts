@@ -1,12 +1,14 @@
 import { z } from "zod";
+import { esPowerUser } from "@/lib/auth/roles";
 
 /**
  * Barbería (2026-12-03) — «Comisión por agendar».
  *
  * El dueño de la agencia cobra un monto fijo en pesos por cada cita que
  * Peter (el agente) aparta por WhatsApp, sin importar si el cliente asistió.
- * Solo el power user cambia el monto; el administrador (dueño de la barbería)
- * lo ve, y los dos bajan el reporte en PDF.
+ * Solo el power user la ve siempre y cambia el monto. El administrador (dueño
+ * de la barbería) la ve y baja el PDF solo si el power user se lo enciende
+ * (2026-12-04, apagado por defecto).
  *
  * Qué cuenta:
  *  - citas (no bloqueos) que apartó Peter (`source = "ai"`), nunca de prueba;
@@ -18,12 +20,22 @@ import { z } from "zod";
 /** Tope del monto por cita, en pesos (evita un cero de más por error). */
 export const MAX_PESOS_POR_CITA = 10_000;
 
-export const comisionSchema = z.object({
-  pesosPorCita: z
-    .number()
-    .min(0, "No puede ser negativo")
-    .max(MAX_PESOS_POR_CITA, `Máximo $${MAX_PESOS_POR_CITA.toLocaleString("es-MX")} por cita`),
-});
+export const comisionSchema = z
+  .object({
+    pesosPorCita: z
+      .number()
+      .min(0, "No puede ser negativo")
+      .max(MAX_PESOS_POR_CITA, `Máximo $${MAX_PESOS_POR_CITA.toLocaleString("es-MX")} por cita`)
+      .optional(),
+    /** ¿El dueño de la barbería (admin) la ve? */
+    visibleAdmin: z.boolean().optional(),
+  })
+  .refine((b) => b.pesosPorCita !== undefined || b.visibleAdmin !== undefined, "Nada que cambiar");
+
+/** Quién la ve: el power user siempre; el administrador, si se la encendieron. */
+export function puedeVerComision(role: string | null | undefined, visibleAdmin: boolean): boolean {
+  return esPowerUser(role) || (role === "admin" && visibleAdmin);
+}
 
 export const mesSchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Usa el formato AAAA-MM");
 
@@ -62,6 +74,8 @@ export type ReporteComision = {
   mes: string;
   timezone: string;
   pesosPorCitaCents: number;
+  /** ¿El dueño de la barbería la ve? (solo lo cambia el power user) */
+  visibleAdmin: boolean;
   /** Las que cuentan (todas menos las canceladas). */
   citas: CitaComision[];
   /** Las que Peter apartó y después se cancelaron: no cuentan. */
