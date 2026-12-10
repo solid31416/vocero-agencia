@@ -246,6 +246,20 @@
       "when": 1796314055862,
       "tag": "0034_ia_vuelve_en_minutos",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1796788203987,
+      "tag": "0035_meta_app_settings",
+      "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1796930843003,
+      "tag": "0036_whatsapp_coexistence",
+      "breakpoints": true
     }
   ]
 }

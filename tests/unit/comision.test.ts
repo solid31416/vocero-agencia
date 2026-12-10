@@ -130,7 +130,7 @@ describe("permisos", () => {
 describe("el PDF", () => {
   it("escapa paréntesis y diagonales, y pasa acentos a WinAnsi", () => {
     expect(cadenaPdf("a(b)c\\")).toBe("(a\(b\)c\\)");
-    expect(cadenaPdf("Núñez")).toBe("(N\372\361ez)");
+    expect(cadenaPdf("Núñez")).toBe("(N\xfa\xf1ez)");
     expect(cadenaPdf("💈")).toBe("(?)");
   });
 
@@ -159,12 +159,12 @@ describe("el PDF", () => {
     const s = latin1(pdfComision(reporte(90)));
     const paginas = Number(/\/Count (\d+)/.exec(s)![1]);
     expect(paginas).toBeGreaterThan(1);
-    expect(s).toContain(`(P\341gina ${paginas} de ${paginas})`);
+    expect(s).toContain(`(P\xe1gina ${paginas} de ${paginas})`);
   });
 
   it("sin citas también sale", () => {
     const s = latin1(pdfComision(reporte(0, { totalCents: 0 })));
-    expect(s).toContain("Peter no apart\363 citas en este mes.");
+    expect(s).toContain("Peter no apart\xf3 citas en este mes.");
   });
 
   it("las fechas no llevan espacios fuera de WinAnsi", () => {
