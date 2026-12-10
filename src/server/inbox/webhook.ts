@@ -160,7 +160,9 @@ export type WebhookValue = {
   history?: WebhookHistoryChunk[];
   /** TrevinoAI — coexistencia: contactos de la app del teléfono (`smb_app_state_sync`). */
   state_sync?: WebhookStateSync[];
-  /** TrevinoAI — `account_update`: p. ej. PARTNER_REMOVED con su motivo. */
+  /** 082 — `account_update`: el número del aviso (sin formato), si lo trae. */
+  phone_number?: string;
+  /** 082 — `account_update` con `PARTNER_REMOVED`: por qué se desconectó (y quién). */
   disconnection_info?: { reason?: string; initiated_by?: string };
 };
 

@@ -5,9 +5,10 @@ import { z } from "zod";
  * facebook.com) y las opciones de `FB.login`. Lo lee el navegador; vive en
  * `lib/` porque lo importan la tarjeta y las pruebas.
  *
- * Puerto de la spec 104 del fork de un cliente. TrevinoAI — coexistencia:
- * `FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING` (el número sigue en la app de
- * WhatsApp Business del teléfono) trae la WABA y, a veces, el número.
+ * Puerto de la spec 104 del fork de un cliente. 082: también la coexistencia
+ * (el número que vive en la app WhatsApp Business), como la 218 de Cloud.
+ * TrevinoAI — además entiende el cierre de v5 (`messaging_account_ids` e
+ * `is_on_biz_app`), que es con el que se lanza «Conectar mi WhatsApp Business».
  */
 
 const ORIGENES = new Set([
@@ -36,7 +37,11 @@ const eventoSchema = z.object({
 export type EventoDeAlta =
   | { kind: "cancel" }
   | { kind: "error"; message: string | null }
-  | { kind: "coexistence"; wabaId: string; phoneNumberId: string | null }
+  /**
+   * 082 — Coexistencia. Meta documenta este cierre solo con la cuenta, y a
+   * veces llega sin nada: lo que falte lo resuelve el servidor.
+   */
+  | { kind: "coexistence"; wabaId: string | null; phoneNumberId: string | null }
   | { kind: "finish"; wabaId: string; phoneNumberId: string | null };
 
 export function leerEventoDeAlta(origin: string, raw: unknown): EventoDeAlta | null {
@@ -56,10 +61,8 @@ export function leerEventoDeAlta(origin: string, raw: unknown): EventoDeAlta | n
   if (event === "ERROR") return { kind: "error", message: data?.error_message ?? null };
   // v3/v4 mandan `waba_id`; v5 manda `messaging_account_ids`.
   const wabaId = data?.waba_id ?? data?.messaging_account_ids?.[0] ?? null;
+  // v5 puede cerrar la app del teléfono con un FINISH y `is_on_biz_app`.
   if (event === "FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING" || (event === "FINISH" && data?.is_on_biz_app)) {
-    if (!wabaId) {
-      return { kind: "error", message: "Meta no dijo qué cuenta de WhatsApp se conectó" };
-    }
     return { kind: "coexistence", wabaId, phoneNumberId: data?.phone_number_id ?? null };
   }
   if ((event === "FINISH" || event === "FINISH_ONLY_WABA") && wabaId) {
@@ -73,19 +76,20 @@ export function leerEventoDeAlta(origin: string, raw: unknown): EventoDeAlta | n
  * para canjearlo en el servidor y los `extras` de v4 (los que lanza la app
  * de referencia oficial de Meta).
  *
- * Coexistencia: `featureType: "whatsapp_business_app_onboarding"` hace que
- * la ventana de Meta ofrezca conectar el número que ya vive en la app de
- * WhatsApp Business (se escanea un QR desde el teléfono).
+ * TrevinoAI — dos variantes, una por botón:
+ * - «Conectar mi WhatsApp Business» (`coexistencia`): v5 (20-oct-2026), donde
+ *   conectar la app del teléfono viene encendido por defecto. Es la que Meta
+ *   indicó para el 826 y la que funcionó; avisa con `messaging_account_ids`.
+ * - «Conectar un número solo para la API»: v4 sin `featureType`, el flujo de
+ *   número nuevo de siempre.
+ * El 082 oficial usa v4 con `featureType: "whatsapp_business_app_onboarding"`
+ * (y `sessionInfoVersion: "3"`, sin el cual Meta lo ignora) en un solo botón.
  */
 export function opcionesDeLogin(configId: string, opts: { coexistencia?: boolean } = {}) {
   return {
     config_id: configId,
     response_type: "code",
     override_default_response_type: true,
-    // Coexistencia: v5 (20-oct-2026), donde conectar la app de WhatsApp
-    // Business viene encendido por defecto. En v4 con `featureType` la
-    // ventana seguía en el flujo normal (número nuevo por SMS). v5 avisa
-    // con `messaging_account_ids` en vez de `waba_id` (ver `leerEventoDeAlta`).
     extras: opts.coexistencia
       ? { setup: {}, version: "v5" }
       : { setup: {}, sessionInfoVersion: "3", version: "v4" },

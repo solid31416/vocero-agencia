@@ -278,17 +278,6 @@ export async function processStateSyncValue(value: WebhookValue): Promise<void> 
   console.log(`[coexistencia] contactos de la app: ${altas} guardados o actualizados`);
 }
 
-/** Desconexiones y reconexiones de la coexistencia, al log (sin datos del cliente). */
-export function processAccountUpdate(wabaId: string | null, value: WebhookValue): void {
-  const evento = value.event;
-  if (!evento) return;
-  const info = value.disconnection_info;
-  const detalle = info ? ` (motivo ${info.reason ?? "?"}, lo inició ${info.initiated_by ?? "?"})` : "";
-  const msg = `[coexistencia] account_update ${evento} en la WABA ${wabaId ?? "?"}${detalle}`;
-  if (evento === "PARTNER_REMOVED" || evento === "ACCOUNT_OFFBOARDED") console.warn(msg);
-  else console.log(msg);
-}
-
 function aFecha(timestamp: string | undefined): Date {
   const n = Number(timestamp);
   if (Number.isFinite(n) && n > 0) return new Date(n * 1000);
