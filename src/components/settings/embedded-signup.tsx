@@ -1,6 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCargar } from "@/components/use-cargar";
+import { systemText } from "@/lib/i18n";
+import { useI18n } from "@/components/i18n-provider";
 import Script from "next/script";
 import { CheckCircle2, Info, KeyRound, ShieldCheck, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -82,7 +85,7 @@ const CAMBIOS_EN_LA_APP = [
   "Se cierran WhatsApp Web y tus otros dispositivos vinculados; puedes volver a vincularlos después. Los grupos no aparecen en el CRM.",
   "Abre la app al menos cada dos semanas: si pasa más tiempo, Meta desconecta el número del CRM.",
   "Si Meta dice que tu número todavía no puede conectarse, es que lleva poco tiempo en WhatsApp Business: úsalo unos días y vuelve a intentarlo.",
-];
+] as const;
 
 const fb = () => (window as Window & { FB?: Facebook }).FB;
 const API = "/api/settings/whatsapp/embedded";
@@ -93,6 +96,7 @@ export function EmbeddedSignup({
 }: {
   onConnected: (resultado: ResultadoEmbebido) => void;
 }) {
+  const { t: tr, locale } = useI18n();
   const [config, setConfig] = useState<Config | null>(null);
   const [oculto, setOculto] = useState(false);
   const [sdk, setSdk] = useState(false);
@@ -105,7 +109,9 @@ export function EmbeddedSignup({
   const activo = useRef<Pendiente | null>(null);
   const reloj = useRef<ReturnType<typeof setTimeout> | null>(null);
   const hecho = useRef(onConnected);
-  hecho.current = onConnected;
+  useLayoutEffect(() => {
+    hecho.current = onConnected;
+  }, [onConnected]);
 
   const cargar = useCallback(async () => {
     const res = await fetch(API, { cache: "no-store" }).catch(() => null);
@@ -114,13 +120,13 @@ export function EmbeddedSignup({
     if (res.ok) setConfig((await res.json()) as Config);
   }, []);
 
+  useCargar(cargar);
   useEffect(() => {
-    void cargar();
     return () => {
       activo.current = null;
       if (reloj.current) clearTimeout(reloj.current);
     };
-  }, [cargar]);
+  }, []);
 
   // 081 — Si la app cambia con el SDK ya cargado, se vuelve a iniciar con el
   // App ID nuevo (el `onReady` del script solo corre la primera vez).
@@ -164,7 +170,7 @@ export function EmbeddedSignup({
         | (ResultadoEmbebido & { error?: { message?: string } })
         | null;
       if (!res.ok || !data) {
-        return fallar(data?.error?.message ?? "No se pudo completar la conexión.");
+        return fallar(systemText(tr.locale, data?.error?.message) || tr("No se pudo completar la conexión."));
       }
       activo.current = null;
       setBusy(false);
@@ -174,20 +180,22 @@ export function EmbeddedSignup({
     } catch (e) {
       fallar(
         e instanceof Error && e.name === "TimeoutError"
-          ? "La confirmación tardó demasiado. Recarga la página para ver si quedó conectado antes de repetir."
-          : "Sin conexión con el servidor."
+          ? tr("La confirmación tardó demasiado. Recarga la página para ver si quedó conectado antes de repetir.")
+          : tr("Sin conexión con el servidor.")
       );
     }
-  }, [fallar]);
+  }, [fallar, tr]);
 
   useEffect(() => {
     const recibir = (ev: MessageEvent) => {
       if (!activo.current || activo.current.enviando) return;
       const e = leerEventoDeAlta(ev.origin, ev.data);
       if (!e) return;
-      if (e.kind === "cancel") return fallar("La conexión se canceló en Meta. Puedes volver a intentarlo.");
+      if (e.kind === "cancel") return fallar(tr("La conexión se canceló en Meta. Puedes volver a intentarlo."));
       if (e.kind === "error") {
-        return fallar(`Meta reportó un error${e.message ? `: ${e.message}` : ""}. Puedes volver a intentarlo.`);
+        return fallar(tr("Meta reportó un error{v0}. Puedes volver a intentarlo.", {
+          v0: e.message ? ": " + e.message : "",
+        }));
       }
       activo.current.evento = {
         wabaId: e.wabaId,
@@ -202,7 +210,7 @@ export function EmbeddedSignup({
     };
     window.addEventListener("message", recibir);
     return () => window.removeEventListener("message", recibir);
-  }, [enviar, fallar]);
+  }, [enviar, fallar, tr]);
 
   function iniciarSdk() {
     const f = fb();
@@ -213,7 +221,7 @@ export function EmbeddedSignup({
   }
 
   async function quitarApp() {
-    if (!window.confirm("¿Quitar la app de Meta guardada? El número conectado no se desconecta.")) return;
+    if (!window.confirm(tr("¿Quitar la app de Meta guardada? El número conectado no se desconecta."))) return;
     setError("");
     setAvisoApp("");
     const res = await fetch(API_APP, { method: "DELETE" }).catch(() => null);
@@ -221,7 +229,7 @@ export function EmbeddedSignup({
       const data = (await res?.json().catch(() => null)) as { error?: { message?: string } } | null;
       return setError(data?.error?.message ?? "No se pudo quitar la app.");
     }
-    setAvisoApp("Quitaste la app guardada.");
+    setAvisoApp(tr("Quitaste la app guardada."));
     await cargar();
   }
 
@@ -236,18 +244,18 @@ export function EmbeddedSignup({
     setError("");
     setExito(null);
     reloj.current = setTimeout(
-      () => fallar("Meta no terminó la conexión. Permite las ventanas emergentes y vuelve a intentarlo."),
+      () => fallar(tr("Meta no terminó la conexión. Permite las ventanas emergentes y vuelve a intentarlo.")),
       10 * 60_000
     );
     try {
       f.login((r) => {
         if (activo.current !== p || p.enviando) return;
-        if (!r.authResponse?.code) return fallar("Meta no autorizó la conexión. Puedes volver a intentarlo.");
+        if (!r.authResponse?.code) return fallar(tr("Meta no autorizó la conexión. Puedes volver a intentarlo."));
         p.code = r.authResponse.code;
         void enviar();
       }, opcionesDeLogin(config.configId, { coexistencia }));
     } catch {
-      fallar("No se pudo abrir Meta. Permite las ventanas emergentes y vuelve a intentarlo.");
+      fallar(tr("No se pudo abrir Meta. Permite las ventanas emergentes y vuelve a intentarlo."));
     }
   }
 
@@ -263,29 +271,26 @@ export function EmbeddedSignup({
       {config?.ready && config.canManage && (
         <Script
           id="meta-sdk"
-          src="https://connect.facebook.net/es_LA/sdk.js"
+          src={`https://connect.facebook.net/${locale === "pt-BR" ? "pt_BR" : "es_LA"}/sdk.js`}
           strategy="afterInteractive"
           onReady={iniciarSdk}
-          onError={() => setError("No se pudo cargar Meta. Revisa el bloqueador del navegador y recarga.")}
+          onError={() => setError(tr("No se pudo cargar Meta. Revisa el bloqueador del navegador y recarga."))}
         />
       )}
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
-          <ShieldCheck className="h-5 w-5 text-primary" /> Conectar con Meta
+          <ShieldCheck className="h-5 w-5 text-primary" /> {tr("Conectar con Meta")}
         </CardTitle>
         <CardDescription>
-          La conexión oficial: autorizas tu cuenta en la ventana de Meta y el
-          CRM conecta el número y el webhook sin copiar tokens. Sirve para el
-          número que ya usas en la app WhatsApp Business (lo conservas ahí) y
-          para uno nuevo.
+          {tr("La conexión oficial: autorizas tu cuenta en la ventana de Meta y el CRM conecta el número y el webhook sin copiar tokens. Sirve para el número que ya usas en la app WhatsApp Business (lo conservas ahí) y para uno nuevo.")}
           {config?.canManage && !config.ready &&
-            " Para usarla, primero guarda aquí los datos de tu app de Meta."}
+            " " + tr("Para usarla, primero guarda aquí los datos de tu app de Meta.")}
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4 text-sm">
-        {!config && !error && <p className="text-muted-foreground">Comprobando disponibilidad…</p>}
+        {!config && !error && <p className="text-muted-foreground">{tr("Comprobando disponibilidad…")}</p>}
         {config && !config.canManage && (
-          <p className="text-muted-foreground">Solo quien administra la cuenta puede conectar WhatsApp.</p>
+          <p className="text-muted-foreground">{tr("Solo quien administra la cuenta puede conectar WhatsApp.")}</p>
         )}
 
         {mostrarFormulario && config && (
@@ -298,8 +303,8 @@ export function EmbeddedSignup({
               setError("");
               setAvisoApp(
                 verificada
-                  ? "App de Meta guardada y verificada."
-                  : "App guardada sin verificar: Meta no respondió. Si el botón falla, revisa los datos."
+                  ? tr("App de Meta guardada y verificada.")
+                  : tr("App guardada sin verificar: Meta no respondió. Si el botón falla, revisa los datos.")
               );
               await cargar();
             }}
@@ -319,8 +324,8 @@ export function EmbeddedSignup({
           <>
             <div className="max-w-sm space-y-1.5">
               <Label htmlFor="embedded-pin">
-                PIN de verificación en dos pasos{" "}
-                <span className="font-normal text-muted-foreground">(opcional)</span>
+                {tr("PIN de verificación en dos pasos")}{" "}
+                <span className="font-normal text-muted-foreground">({tr("opcional")})</span>
               </Label>
               <Input
                 id="embedded-pin"
@@ -333,25 +338,23 @@ export function EmbeddedSignup({
                 onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))}
               />
               <p className="text-xs text-muted-foreground">
-                Solo para un número nuevo que ya tenga uno. Si lo dejas vacío,
-                generamos uno al registrar el número y te lo mostramos una vez.
-                El número de la app WhatsApp Business no lo necesita.
+                {tr("Solo para un número nuevo que ya tenga uno. Si lo dejas vacío, generamos uno al registrar el número y te lo mostramos una vez. El número de la app WhatsApp Business no lo necesita.")}
               </p>
             </div>
             <details className="max-w-prose text-xs text-muted-foreground">
               <summary className="cursor-pointer">
-                Si conectas el número de tu app WhatsApp Business
+                {tr("Si conectas el número de tu app WhatsApp Business")}
               </summary>
               <ul className="mt-2 list-disc space-y-1 pl-4">
                 {CAMBIOS_EN_LA_APP.map((c) => (
-                  <li key={c}>{c}</li>
+                  <li key={c}>{tr(c)}</li>
                 ))}
               </ul>
             </details>
 
             <div className="flex flex-wrap gap-2">
               <Button disabled={!sdk || busy} onClick={() => lanzar(true)}>
-                {busy ? "Completando la conexión…" : "Conectar mi WhatsApp Business"}
+                {busy ? tr("Completando la conexión…") : "Conectar mi WhatsApp Business"}
               </Button>
               <Button variant="outline" disabled={!sdk || busy || !pinValido} onClick={() => lanzar(false)}>
                 Conectar un número solo para la API
@@ -368,7 +371,7 @@ export function EmbeddedSignup({
 
         {error && (
           <p role="alert" className="rounded-lg border border-danger-soft bg-danger-tint p-3 text-danger-text">
-            {error}
+            {systemText(tr.locale, error)}
           </p>
         )}
         {exito && (
@@ -377,7 +380,7 @@ export function EmbeddedSignup({
             className="space-y-2 rounded-lg border border-success-soft bg-success-tint p-3 text-success-text"
           >
             <p className="flex items-start gap-2">
-              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" /> Conectado {exito.displayPhoneNumber}
+              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" /> {tr("Conectado")} {exito.displayPhoneNumber}
               {exito.coexistence ? " sin sacarlo de la app de WhatsApp Business." : "."}
             </p>
             {exito.coexistencia && (
@@ -396,8 +399,7 @@ export function EmbeddedSignup({
               <p className="flex items-start gap-2">
                 <Info className="mt-0.5 h-4 w-4 shrink-0" />
                 <span>
-                  Tu cuenta mandaba los mensajes a {recuperadoDe(exito.webhook)}. Desde ahora llegan
-                  aquí; si ese servicio ya no lo usas, desconecta el número también ahí.
+                  {tr("Tu cuenta mandaba los mensajes a {v0}. Desde ahora llegan aquí; si ese servicio ya no lo usas, desconecta el número también ahí.", { v0: recuperadoDe(exito.webhook) })}
                 </span>
               </p>
             )}
@@ -405,9 +407,8 @@ export function EmbeddedSignup({
               <p className="flex items-start gap-2">
                 <KeyRound className="mt-0.5 h-4 w-4 shrink-0" />
                 <span>
-                  PIN de verificación en dos pasos del número:{" "}
-                  <b className="font-mono tracking-widest">{exito.generatedPin}</b>. Guárdalo en tu
-                  gestor de contraseñas: no lo volveremos a mostrar.
+                  {tr("PIN de verificación en dos pasos del número:")}{" "}
+                  <b className="font-mono tracking-widest">{exito.generatedPin}</b>. {tr("Guárdalo en tu gestor de contraseñas: no lo volveremos a mostrar.")}
                 </span>
               </p>
             )}
@@ -428,28 +429,30 @@ function AppEnUso({
   onCambiar: () => void;
   onQuitar: () => void;
 }) {
+  const { t: tr } = useI18n();
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3 text-xs">
       <p className="text-muted-foreground">
-        App de Meta:{" "}
+        {tr("App de Meta")}:{" "}
         <span className="text-foreground">
           {config.appName ? `${config.appName} · ` : ""}
           <span className="font-mono">{config.appId}</span>
         </span>
         {" · "}
         {config.source === "org"
-          ? `guardada aquí${config.secretLast4 ? ` (clave •••• ${config.secretLast4})` : ""}${
-              config.verifiedAt ? "" : ", sin verificar"
-            }`
-          : "de las variables del servidor"}
+          ? <>
+              {config.secretLast4 ? tr("guardada aquí (clave •••• {v0})", { v0: config.secretLast4 }) : tr("guardada aquí")}
+              {!config.verifiedAt && `, ${tr("sin verificar")}`}
+            </>
+          : tr("de las variables del servidor")}
       </p>
       <div className="flex gap-2">
         <Button type="button" variant="outline" size="sm" onClick={onCambiar}>
-          Cambiar app de Meta
+          {tr("Cambiar app de Meta")}
         </Button>
         {config.source === "org" && (
           <Button type="button" variant="ghost" size="sm" onClick={onQuitar}>
-            Quitar
+            {tr("Quitar")}
           </Button>
         )}
       </div>
@@ -472,6 +475,7 @@ function FormularioApp({
   onCancelar: () => void;
   onGuardada: (verificada: boolean) => void | Promise<void>;
 }) {
+  const { t: tr } = useI18n();
   const deLaFila = config.source === "org";
   const [appId, setAppId] = useState(deLaFila ? (config.appId ?? "") : "");
   const [configId, setConfigId] = useState(deLaFila ? (config.configId ?? "") : "");
@@ -482,7 +486,7 @@ function FormularioApp({
   const conservaSecreto = deLaFila && Boolean(config.secretLast4) && appId === config.appId;
   const valido =
     /^\d{1,32}$/.test(appId) && /^\d{1,32}$/.test(configId) && (secreto.trim() !== "" || conservaSecreto);
-  const dominio = config.publicDomain || "tu-dominio";
+  const dominio = config.publicDomain || tr("tu-dominio");
 
   async function guardar(e: React.FormEvent) {
     e.preventDefault();
@@ -512,10 +516,10 @@ function FormularioApp({
   }
 
   return (
-    <form onSubmit={(e) => void guardar(e)} className="space-y-4" aria-label="App de Meta">
+    <form onSubmit={(e) => void guardar(e)} className="space-y-4" aria-label={tr("App de Meta")}>
       <ol className="list-decimal space-y-1 pl-5 text-xs text-muted-foreground">
         <li>
-          En{" "}
+          {tr("En")}{" "}
           <a
             className="text-primary underline underline-offset-2"
             href="https://developers.facebook.com/apps/"
@@ -524,17 +528,15 @@ function FormularioApp({
           >
             developers.facebook.com/apps
           </a>{" "}
-          abre tu app › Configuración › Básica: ahí están el App ID y la clave secreta.
+          {tr("abre tu app › Configuración › Básica: ahí están el App ID y la clave secreta.")}
         </li>
         <li>
-          En Facebook Login para empresas › Configuraciones, crea una con la variación
-          «WhatsApp Embedded Signup» y copia su ID.
+          {tr("En Facebook Login para empresas › Configuraciones, crea una con la variación «WhatsApp Embedded Signup» y copia su ID.")}
         </li>
         <li>
-          Agrega <code className="font-mono text-foreground">https://{dominio}</code> en «Dominios
-          permitidos para el SDK de JavaScript» y en «URI de redireccionamiento de OAuth
-          válidos», y <code className="font-mono text-foreground">{dominio}</code> en «Dominios de la
-          app».
+          {tr("Agrega")} <code className="font-mono text-foreground">https://{dominio}</code>{" "}
+          {tr("en «Dominios permitidos para el SDK de JavaScript» y en «URI de redireccionamiento de OAuth válidos», y")}{" "}
+          <code className="font-mono text-foreground">{dominio}</code> {tr("en «Dominios de la app».")}
         </li>
       </ol>
 
@@ -562,36 +564,35 @@ function FormularioApp({
           />
         </div>
         <div className="space-y-1.5 sm:col-span-2">
-          <Label htmlFor="meta-app-secret">Clave secreta de la app</Label>
+          <Label htmlFor="meta-app-secret">{tr("Clave secreta de la app")}</Label>
           <Input
             id="meta-app-secret"
             type="password"
             autoComplete="off"
             value={secreto}
             disabled={guardando}
-            placeholder={conservaSecreto ? `•••• ${config.secretLast4} (déjala vacía para conservarla)` : ""}
+            placeholder={conservaSecreto ? tr("•••• {v0} (déjala vacía para conservarla)", { v0: config.secretLast4 }) : ""}
             onChange={(e) => setSecreto(e.target.value)}
           />
           <p className="text-xs text-muted-foreground">
-            Se guarda cifrada y solo se usa para «Conectar con Meta». La firma de los webhooks
-            sigue con la variable META_APP_SECRET del servidor.
+            {tr("Se guarda cifrada y solo se usa para «Conectar con Meta». La firma de los webhooks sigue con la variable META_APP_SECRET del servidor.")}
           </p>
         </div>
       </div>
 
       {error && (
         <p role="alert" className="rounded-lg border border-danger-soft bg-danger-tint p-3 text-danger-text">
-          <TriangleAlert className="mr-1 inline h-4 w-4" /> {error}
+          <TriangleAlert className="mr-1 inline h-4 w-4" /> {systemText(tr.locale, error)}
         </p>
       )}
 
       <div className="flex gap-2">
         <Button type="submit" disabled={!valido || guardando}>
-          {guardando ? "Comprobando con Meta…" : "Guardar app de Meta"}
+          {guardando ? tr("Comprobando con Meta…") : tr("Guardar app de Meta")}
         </Button>
         {puedeCancelar && (
           <Button type="button" variant="ghost" disabled={guardando} onClick={onCancelar}>
-            Cancelar
+            {tr("Cancelar")}
           </Button>
         )}
       </div>

@@ -37,6 +37,8 @@ export function SeguimientoPill({ conversation }: { conversation: ConversationDt
 
   // Se recarga al cambiar de conversación y cuando llega o sale un mensaje.
   useEffect(() => {
+    // Pone estado después del await: no hay render en cascada (084).
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     void cargar();
   }, [cargar, conversation.lastMessageAt]);
 

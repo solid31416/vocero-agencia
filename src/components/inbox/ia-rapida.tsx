@@ -40,7 +40,11 @@ export function IaRapida({
   const ref = useRef<HTMLSpanElement>(null);
 
   // Cambiar de conversación cierra el menú.
-  useEffect(() => setEligiendo(false), [conversation.id]);
+  const [idVisto, setIdVisto] = useState(conversation.id);
+  if (idVisto !== conversation.id) {
+    setIdVisto(conversation.id);
+    setEligiendo(false);
+  }
 
   // El menú se cierra al hacer clic fuera o con Escape.
   useEffect(() => {

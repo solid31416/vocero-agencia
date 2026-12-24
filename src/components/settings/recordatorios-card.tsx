@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { BellRing, Reply, X } from "lucide-react";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
@@ -23,6 +23,7 @@ import {
   type ConfigRecordatorios,
   type EnvioDto,
 } from "@/lib/recordatorios";
+import { useCargar } from "@/components/use-cargar";
 
 /**
  * Módulo de la agencia (Treviño AI) — Recordatorios de cita, en Ajustes →
@@ -87,9 +88,7 @@ export function RecordatoriosCard() {
     setConfig(d.config);
   }, []);
 
-  useEffect(() => {
-    void cargar();
-  }, [cargar]);
+  useCargar(cargar);
 
   if (!datos || !config) return null;
   const editable = datos.puedeEditar;

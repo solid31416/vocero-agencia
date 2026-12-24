@@ -1,5 +1,6 @@
 import { and, eq, isNotNull, isNull, or } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
+import { cancelarPorEvento } from "@/server/automatizaciones/programados";
 import { publish } from "@/server/events/bus";
 import { anotarSalidaDelEquipo } from "@/server/inbox/reactivacion";
 
@@ -20,17 +21,21 @@ export async function pausarIaPorRespuestaManual(
   organizationId: string,
   conversationId: string,
   /** 076 — Cuándo escribió la persona (el eco trae la hora de Meta). */
-  at: Date = new Date()
+  at: Date = new Date(),
+  opciones: { db?: Pick<ReturnType<typeof getDb>, "update">; handoffAt?: Date } = {}
 ): Promise<boolean> {
   // 076: la hora de la persona se anota SIEMPRE, también si la IA ya estaba
   // en pausa: es lo que decide cuándo puede volver (`reactivacion.ts`).
-  await anotarSalidaDelEquipo(organizationId, conversationId, at);
+  const db = opciones.db ?? getDb();
+  await anotarSalidaDelEquipo(organizationId, conversationId, at, db);
+  // 085: alguien del equipo contestó: lo programado ya no tiene sentido.
+  await cancelarPorEvento(organizationId, conversationId, "persona_contesto");
   const ahora = new Date();
-  const paused = await getDb()
+  const paused = await db
     .update(schema.conversation)
     .set({
       aiEnabled: false,
-      handoffAt: ahora,
+      handoffAt: opciones.handoffAt ?? ahora,
       handoffReason: "manual_reply",
       updatedAt: ahora,
     })

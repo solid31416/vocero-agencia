@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import Link from "next/link";
 import { ImageIcon, Pencil, Trash2, Upload } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -21,6 +21,7 @@ import {
   problemaDelArchivo,
   type EjemploDto,
 } from "@/lib/biblioteca";
+import { useCargar } from "@/components/use-cargar";
 
 /**
  * Módulo de la agencia (Treviño AI) — Ajustes → Biblioteca: los ejemplos que
@@ -48,9 +49,7 @@ export function BibliotecaClient() {
     setDatos((await res.json()) as Datos);
   }, []);
 
-  useEffect(() => {
-    void cargar();
-  }, [cargar]);
+  useCargar(cargar);
 
   if (!datos) return aviso ? <p className="text-sm text-danger-text">{aviso.texto}</p> : null;
 

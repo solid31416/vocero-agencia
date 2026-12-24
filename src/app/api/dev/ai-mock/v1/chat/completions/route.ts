@@ -4,6 +4,7 @@ import {
   aiMockCompletion,
   aiMockEstado,
   aiMockRegistrar,
+  aiMockTropiezo,
 } from "@/server/dev/ai-mock";
 
 export const dynamic = "force-dynamic";
@@ -13,7 +14,11 @@ export async function GET(req: Request) {
   const guard = mockGuard();
   if (guard) return guard;
   const e = aiMockEstado(new URL(req.url).searchParams);
-  return Response.json({ demoraMs: e.demoraMs, peticiones: e.peticiones });
+  return Response.json({
+    demoraMs: e.demoraMs,
+    juezSugerenciaNula: e.juezSugerenciaNula ?? false,
+    peticiones: e.peticiones,
+  });
 }
 
 export async function POST(req: Request) {
@@ -29,9 +34,13 @@ export async function POST(req: Request) {
     messages?: { role: string; content: string }[];
   };
   await aiMockRegistrar(body.messages ?? []);
+  if (aiMockTropiezo(body.messages ?? [])) {
+    return Response.json({ error: { message: "Service unavailable (mock)" } }, { status: 503 });
+  }
   const content = aiMockCompletion(body.messages ?? []);
   return Response.json({
     id: "aimock",
     choices: [{ index: 0, message: { role: "assistant", content } }],
+    usage: { prompt_tokens: 100, completion_tokens: 20, total_tokens: 120 },
   });
 }

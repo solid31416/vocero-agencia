@@ -108,6 +108,8 @@ export const invitation = pgTable("invitation", {
   inviterId: text("inviter_id")
     .notNull()
     .references(() => user.id, { onDelete: "cascade" }),
+  // better-auth 1.7 lo exige en el plugin organization (las filas viejas toman now()).
+  createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
 /* ============================================================
@@ -190,6 +192,9 @@ export const contact = pgTable(
      * (`getOrCreateConversation`); después manda el interruptor de la Bandeja.
      */
     aiPaused: boolean("ai_paused").notNull().default(false),
+    /** 085 — «No escribirle»: ninguna automatización le manda seguimientos. */
+    followupOptOut: boolean("followup_opt_out").notNull().default(false),
+    followupOptOutAt: timestamp("followup_opt_out_at"),
     archivedAt: timestamp("archived_at"),
     createdAt: timestamp("created_at").notNull().defaultNow(),
     updatedAt: timestamp("updated_at").notNull().defaultNow(),
@@ -402,6 +407,12 @@ export const conversation = pgTable(
      */
     aiPausedUntil: timestamp("ai_paused_until"),
     /**
+     * 085 — Cuándo apagó la IA una persona con el interruptor. Distingue esa
+     * pausa del traspaso, que también apaga la IA: encima de una pausa a mano
+     * ninguna automatización escribe.
+     */
+    aiPausedByHandAt: timestamp("ai_paused_by_hand_at"),
+    /**
      * 076 — La última vez que una PERSONA del equipo le escribió al cliente,
      * por cualquier camino: la Bandeja (texto, adjunto, plantilla, reenvío,
      * también por la API v1) o el eco del teléfono en coexistencia. Lo
@@ -499,6 +510,13 @@ export const message = pgTable(
     editedAt: timestamp("edited_at"),
     /** 074 — El texto (o pie) con el que llegó, antes de la primera edición. */
     originalText: text("original_text"),
+    /**
+     * #196 — Hora (según Meta) en que quien lo mandó lo borró en WhatsApp;
+     * NULL = no se borró. El renglón se queda: la bandeja oculta el
+     * contenido, como WhatsApp, y el equipo puede abrir el original. Hoy solo
+     * lo manda WhatsApp en coexistencia (`type: "revoke"`).
+     */
+    deletedAt: timestamp("deleted_at"),
     waTimestamp: timestamp("wa_timestamp"),
     createdAt: timestamp("created_at").notNull().defaultNow(),
   },
@@ -766,10 +784,25 @@ export const agentProfile = pgTable(
     /** 034 — El rol del agente (`src/lib/agent-roles.ts`). */
     role: text("role").notNull().default("calificador"),
     /**
+     * 067 — El sector del negocio (`src/lib/agent-sectores.ts`): activa en el
+     * cerebro las reglas de cumplimiento del rubro. `null` = General.
+     */
+    sector: text("sector"),
+    /**
      * 034 — Las herramientas encendidas, por clave del catálogo. `null` =
      * todas: lo que tiene una instalación que actualiza.
      */
     tools: jsonb("tools").$type<string[]>(),
+    /**
+     * 085 — La política de los seguimientos automáticos del negocio: de qué
+     * minuto a qué minuto del día, qué días (1 = lunes … 7 = domingo) y cuántos por
+     * contacto. Vale para todas las automatizaciones.
+     */
+    followupHoursStart: integer("followup_hours_start").notNull().default(540),
+    followupHoursEnd: integer("followup_hours_end").notNull().default(1200),
+    followupDays: integer("followup_days").array().notNull().default(sql`'{1,2,3,4,5,6}'::integer[]`),
+    followupMaxPerDay: integer("followup_max_per_day").notNull().default(1),
+    followupMaxPerWeek: integer("followup_max_per_week").notNull().default(2),
     createdAt: timestamp("created_at").notNull().defaultNow(),
     updatedAt: timestamp("updated_at").notNull().defaultNow(),
   },
@@ -1434,7 +1467,7 @@ export const webhookEvent = pgTable(
       .references(() => organization.id, { onDelete: "cascade" }),
     /** Quién lo procesa: el adaptador del canal y la fuente. */
     fuente: text("fuente", {
-      enum: ["whatsapp", "meta_instagram", "meta_messenger", "zernio"],
+      enum: ["whatsapp", "meta_instagram", "meta_instagram_firmado", "meta_messenger", "zernio"],
     }).notNull(),
     payload: jsonb("payload").notNull(),
     /** SHA-256 del cuerpo crudo: la misma entrega dos veces es una fila. */
@@ -1715,5 +1748,126 @@ export const messageReaction = pgTable(
   (t) => [
     uniqueIndex("message_reaction_message_actor_uq").on(t.messageId, t.actor),
     index("message_reaction_conv_idx").on(t.organizationId, t.conversationId),
+  ]
+);
+
+/**
+ * 085 — Una automatización: cuándo mirar una conversación (el disparador), qué
+ * busca la IA al leerla (objetivo e instrucciones) y con qué se le escribe al
+ * cliente si la ventana está cerrada (plantilla). Nace apagada.
+ */
+export const automation = pgTable(
+  "automation",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    trigger: text("trigger", { enum: ["silencio", "cita", "etapa", "manual"] }).notNull(),
+    triggerParams: jsonb("trigger_params").$type<Record<string, unknown>>().notNull().default({}),
+    objective: text("objective"),
+    instructions: text("instructions"),
+    timing: text("timing", { enum: ["fijo", "ia"] }).notNull().default("ia"),
+    maxDaysAhead: integer("max_days_ahead").notNull().default(14),
+    templateId: text("template_id").references(() => template.id, { onDelete: "set null" }),
+    templateVars: jsonb("template_vars")
+      .$type<{ var: string; fallback?: string | null; value?: string | null }[]>()
+      .notNull()
+      .default([]),
+    fallbackText: text("fallback_text"),
+    /**
+     * null: nunca en una conversación en manos de una persona. N (2–23):
+     * también en una traspasada si el equipo lleva N horas sin escribir.
+     */
+    conTraspasoHoras: integer("con_traspaso_horas"),
+    enabled: boolean("enabled").notNull().default(false),
+    enabledAt: timestamp("enabled_at"),
+    enabledBy: text("enabled_by"),
+    origin: text("origin", { enum: ["propia", "fabrica"] }).notNull().default("propia"),
+    createdBy: text("created_by"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("automation_org_name_uq").on(t.organizationId, t.name),
+    index("automation_org_enabled_idx").on(t.organizationId, t.enabled),
+    check(
+      "automation_con_traspaso_horas_ck",
+      sql`${t.conTraspasoHoras} is null or ${t.conTraspasoHoras} between 2 and 23`
+    ),
+  ]
+);
+
+/**
+ * 085 — Un juicio o un seguimiento programado, con todo lo que le pasó. Los
+ * estados solo avanzan. Dos índices únicos hacen de candado: un evento se
+ * juzga una sola vez, y una conversación tiene a lo más UNA cosa programada o
+ * enviándose.
+ */
+export const scheduledFollowup = pgTable(
+  "scheduled_followup",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    automationId: text("automation_id")
+      .notNull()
+      .references(() => automation.id, { onDelete: "cascade" }),
+    conversationId: text("conversation_id")
+      .notNull()
+      .references(() => conversation.id, { onDelete: "cascade" }),
+    contactId: text("contact_id")
+      .notNull()
+      .references(() => contact.id, { onDelete: "cascade" }),
+    eventKey: text("event_key").notNull(),
+    status: text("status", {
+      enum: [
+        "juzgando",
+        "descartado",
+        "omitido",
+        "programado",
+        "enviando",
+        "enviado",
+        "fallido",
+        "incierto",
+        "cancelado",
+        "atencion",
+      ],
+    })
+      .notNull()
+      .default("juzgando"),
+    dueAt: timestamp("due_at"),
+    /** El último mensaje del cliente que se leyó al decidir: si llega otro, no sale. */
+    seenInboundAt: timestamp("seen_inbound_at"),
+    reason: text("reason"),
+    signal: text("signal"),
+    signalKind: text("signal_kind"),
+    product: text("product"),
+    plannedText: text("planned_text"),
+    statusReason: text("status_reason"),
+    sentVia: text("sent_via", { enum: ["ia", "respaldo", "plantilla"] }),
+    messageId: text("message_id").references(() => message.id, { onDelete: "set null" }),
+    lastError: text("last_error"),
+    attemptId: text("attempt_id"),
+    judgeTokensIn: integer("judge_tokens_in"),
+    judgeTokensOut: integer("judge_tokens_out"),
+    draftTokensIn: integer("draft_tokens_in"),
+    draftTokensOut: integer("draft_tokens_out"),
+    createdBy: text("created_by").notNull().default("motor"),
+    cancelledBy: text("cancelled_by"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+    sentAt: timestamp("sent_at"),
+  },
+  (t) => [
+    uniqueIndex("scheduled_followup_org_event_uq").on(t.organizationId, t.eventKey),
+    uniqueIndex("scheduled_followup_conversation_activo_uq")
+      .on(t.conversationId)
+      .where(sql`${t.status} in ('programado', 'enviando')`),
+    index("scheduled_followup_status_due_idx").on(t.status, t.dueAt),
+    index("scheduled_followup_contact_sent_idx").on(t.organizationId, t.contactId, t.sentAt),
+    index("scheduled_followup_org_status_due_idx").on(t.organizationId, t.status, t.dueAt),
   ]
 );

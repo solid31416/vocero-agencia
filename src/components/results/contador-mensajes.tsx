@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, RefreshCw } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -18,6 +18,7 @@ import {
   type Estado,
   type ResumenDto,
 } from "@/lib/contador-mensajes";
+import { useCargar } from "@/components/use-cargar";
 
 /**
  * Módulo de la agencia (Treviño AI) — Resultados → Mensajes de WhatsApp.
@@ -61,9 +62,7 @@ export function ContadorMensajes() {
     setError(null);
   }, []);
 
-  useEffect(() => {
-    void cargar();
-  }, [cargar]);
+  useCargar(cargar);
 
   async function guardar() {
     if (!config) return;

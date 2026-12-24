@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Timer } from "lucide-react";
 import type { ConversationDto } from "@/lib/types";
 import { duracion, type EsperaDto, type MapaEspera } from "@/lib/espera-humano";
+import { useCargar } from "@/components/use-cargar";
 
 /**
  * Módulo de la agencia (Treviño AI) — «Nadie ha contestado» en la bandeja:
@@ -23,8 +24,8 @@ export function useEspera(senal?: unknown): MapaEspera | null {
     if (!res?.ok) return setDatos(null);
     setDatos((await res.json()) as MapaEspera);
   }, []);
+  useCargar(cargar);
   useEffect(() => {
-    void cargar();
     const id = setInterval(() => void cargar(), 60_000);
     return () => clearInterval(id);
   }, [cargar]);

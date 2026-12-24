@@ -48,7 +48,15 @@ export function aiMockModels(): { id: string; name: string }[] {
  * decide si atiende el mensaje que entró mientras pensaba.
  */
 type Peticion = { at: string; mensajes: InMessage[] };
-type EstadoIa = { demoraMs: number; peticiones: Peticion[] };
+type EstadoIa = {
+  demoraMs: number;
+  peticiones: Peticion[];
+  /**
+   * #193 — El juez contesta como Claude Haiku: un hallazgo amarillo con
+   * `"sugerencia": null` para `pregunton_precios`. Apagado por defecto.
+   */
+  juezSugerenciaNula?: boolean;
+};
 
 const globalForIa = globalThis as unknown as { __voceroAiMock?: EstadoIa };
 
@@ -57,7 +65,10 @@ function estadoIa(): EstadoIa {
   return globalForIa.__voceroAiMock;
 }
 
-/** Consulta o configura el mock: `?demoraMs=3000`, `?reset=1`. */
+/**
+ * Consulta o configura el mock: `?demoraMs=3000`, `?reset=1`,
+ * `?juezSugerenciaNula=1|0`.
+ */
 export function aiMockEstado(params: URLSearchParams): EstadoIa {
   const e = estadoIa();
   const demoraMs = params.get("demoraMs");
@@ -65,6 +76,8 @@ export function aiMockEstado(params: URLSearchParams): EstadoIa {
     e.demoraMs = Math.min(Math.max(Number(demoraMs) || 0, 0), 60_000);
   }
   if (params.get("reset") === "1") e.peticiones = [];
+  const nula = params.get("juezSugerenciaNula");
+  if (nula !== null) e.juezSugerenciaNula = nula === "1";
   return e;
 }
 
@@ -117,10 +130,74 @@ export function aiMockCompletion(messages: InMessage[]): string {
         ],
       });
     }
+    if (estadoIa().juezSugerenciaNula && lastUser.includes("pregunton_precios")) {
+      return JSON.stringify({
+        veredicto: "amarillo",
+        hallazgos: [
+          {
+            tipo: "tono",
+            evidencia: "Contestó los precios sin preguntar qué buscaba el cliente.",
+            sugerencia: null,
+          },
+        ],
+      });
+    }
     return JSON.stringify({ veredicto: "verde", hallazgos: [] });
+  }
+
+  // 085 — El juicio y la redacción de las automatizaciones.
+  if (system.includes("para que ninguna venta se pierda por olvido")) return juicioDePrueba(lastUser);
+  if (system.includes("Ahora vas a RETOMAR la conversación")) {
+    const motivo = lastUser.match(/Por qué le escribes:\s*(.+)/)?.[1]?.trim() ?? "lo que quedamos";
+    return `Hola, te escribo por ${motivo.slice(0, 80)}. ¿Te paso los datos para el pago?`;
   }
 
   // 036 — Lo demás es un cerebro pensando por `/api/bot/llm`: texto de eco,
   // determinista. El agente que contestaba con acciones JSON ya no existe.
   return `Respuesta de prueba sobre: ${lastUser.slice(0, 80)}`;
+}
+
+/**
+ * 085 — Juicio determinista, por lo que dijo el cliente (no por orden de
+ * llegada: el barrido de fondo y el del guion pueden correr a la vez).
+ *
+ * - «ya no me escribas» → nada con no_contactar.
+ * - «te pago el <día>» → programar ese día de la lista (o el primero si no
+ *   está), citando la frase tal cual.
+ * - «[dia-inventado]» → programar un día que NO está en la lista (lo debe
+ *   rechazar la validación).
+ * - «[ia-tropieza]» → la ruta contesta 503 (`aiMockTropiezo`).
+ * - lo demás → nada.
+ */
+/** 085 — El proveedor «caído» para una conversación: el juicio no puede correr. */
+export function aiMockTropiezo(messages: InMessage[]): boolean {
+  return messages.some((m) => m.role === "user" && /\] cliente: .*\[ia-tropieza\]/.test(m.content));
+}
+
+function juicioDePrueba(user: string): string {
+  const dias = [...user.matchAll(/^- (\d{4}-\d{2}-\d{2}) \(([^)]*)\)/gm)].map((m) => ({ dia: m[1]!, etiqueta: m[2]! }));
+  const cliente = [...user.matchAll(/\] cliente: (.+)$/gm)].map((m) => m[1]!);
+  const nada = (motivo: string, extra: Record<string, unknown> = {}) =>
+    JSON.stringify({ accion: "nada", motivo, queja: false, no_contactar: false, ...extra });
+  if (cliente.some((t) => /ya no me escribas/i.test(t))) return nada("pidió que no le escriban", { no_contactar: true });
+  if (cliente.some((t) => /\[dia-inventado\]/.test(t))) {
+    return JSON.stringify({ accion: "programar", dia: "2001-01-01", franja: "manana", motivo: "x", senal: "[dia-inventado]", tipo: "otro" });
+  }
+  const promesa = cliente.find((t) => /te pago el (\p{L}+)/iu.test(t));
+  if (!promesa) return nada("sin_senal");
+  const nombre = promesa.match(/te pago el (\p{L}+)/iu)![1]!.toLowerCase().slice(0, 3);
+  const dia = dias.find((d) => d.etiqueta.toLowerCase().startsWith(nombre)) ?? dias[0];
+  if (!dia) return nada("sin dias");
+  return JSON.stringify({
+    accion: "programar",
+    dia: dia.dia,
+    franja: "manana",
+    motivo: "dijo que pagaba ese día",
+    senal: promesa.match(/te pago el \p{L}+/iu)![0],
+    tipo: "promesa_pago",
+    queja: false,
+    no_contactar: false,
+    producto: "la caja de martillos",
+    texto_previsto: "Hola, ¿te paso los datos para el pago?",
+  });
 }

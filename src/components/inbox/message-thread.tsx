@@ -1,8 +1,13 @@
 "use client";
 
+import { translator, type Translator } from "@/lib/i18n";
+
+import { useI18n } from "@/components/i18n-provider";
+
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
+  Ban,
   Check,
   ArrowRightLeft,
   Bot,
@@ -73,6 +78,8 @@ type ContactPayload = {
 
 /** 008 — Previsualización del adjunto de un mensaje, por tipo. */
 function MediaBlock({ media }: { media: MessageMediaDto }) {
+  const { t: tr } = useI18n();
+
   const src = `/api/media/${media.assetId}`;
 
   if (media.kind === "location") {
@@ -85,7 +92,7 @@ function MediaBlock({ media }: { media: MessageMediaDto }) {
       <span className="flex items-start gap-1.5">
         <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-brand" strokeWidth={1.7} />
         <span className="min-w-0">
-          <span className="block font-medium">{loc.name ?? "Ubicación"}</span>
+          <span className="block font-medium">{loc.name ?? tr("Ubicación")}</span>
           {loc.address && (
             <span className="block text-[12.5px] text-text-3">{loc.address}</span>
           )}
@@ -96,8 +103,7 @@ function MediaBlock({ media }: { media: MessageMediaDto }) {
               target="_blank"
               rel="noreferrer noopener"
             >
-              {coords} — abrir mapa
-            </a>
+              {coords} {tr(" — abrir mapa")}</a>
           )}
         </span>
       </span>
@@ -115,7 +121,7 @@ function MediaBlock({ media }: { media: MessageMediaDto }) {
             const name =
               typeof c.name === "string"
                 ? c.name
-                : c.name?.formatted_name ?? c.name?.first_name ?? "Contacto";
+                : c.name?.formatted_name ?? c.name?.first_name ?? tr("Contacto");
             const phone = c.phones?.[0]?.phone ?? c.phone ?? null;
             return (
               <span key={i} className="flex items-center gap-1.5">
@@ -130,7 +136,7 @@ function MediaBlock({ media }: { media: MessageMediaDto }) {
             );
           })
         ) : (
-          <span className="text-text-3">Contacto compartido</span>
+          <span className="text-text-3">{tr("Contacto compartido")}</span>
         )}
       </span>
     );
@@ -140,21 +146,21 @@ function MediaBlock({ media }: { media: MessageMediaDto }) {
     return (
       <span className="inline-flex items-center gap-1.5 text-text-3">
         <Paperclip className="h-3.5 w-3.5" strokeWidth={1.7} />
-        {mediaLabel(media.kind)}
+        {mediaLabel(media.kind, tr.locale)}
         {media.fetchStatus === "failed"
-          ? " — contenido no disponible"
-          : " — descargando…"}
+          ? tr(" — contenido no disponible")
+          : tr(" — descargando…")}
       </span>
     );
   }
 
   if (media.kind === "image" || media.kind === "sticker") {
     return (
-      <a href={src} target="_blank" rel="noreferrer noopener" title="Ver completa">
+      <a href={src} target="_blank" rel="noreferrer noopener" title={tr("Ver completa")}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src={src}
-          alt={media.caption ?? mediaLabel(media.kind)}
+          alt={media.caption ?? mediaLabel(media.kind, tr.locale)}
           className="max-h-72 max-w-full rounded-md object-contain"
           loading="lazy"
         />
@@ -183,7 +189,7 @@ function MediaBlock({ media }: { media: MessageMediaDto }) {
       <FileText className="h-6 w-6 shrink-0 text-brand" strokeWidth={1.5} />
       <span className="min-w-0">
         <span className="block truncate font-medium">
-          {media.fileName ?? "Documento"}
+          {media.fileName ?? tr("Documento")}
         </span>
         {media.fileSize != null && (
           <span className="block text-[12px] text-text-3">
@@ -195,13 +201,13 @@ function MediaBlock({ media }: { media: MessageMediaDto }) {
   );
 }
 
-function dayLabel(iso: string): string {
+function dayLabel(iso: string, tr: Translator = translator("es")): string {
   const d = new Date(iso);
   const today = new Date();
   const yesterday = new Date(today.getTime() - 86400000);
-  if (d.toDateString() === today.toDateString()) return "Hoy";
-  if (d.toDateString() === yesterday.toDateString()) return "Ayer";
-  return d.toLocaleDateString("es-MX", { day: "numeric", month: "long" });
+  if (d.toDateString() === today.toDateString()) return tr("Hoy");
+  if (d.toDateString() === yesterday.toDateString()) return tr("Ayer");
+  return d.toLocaleDateString(tr.intl, { day: "numeric", month: "long" });
 }
 
 /**
@@ -210,6 +216,7 @@ function dayLabel(iso: string): string {
  * reenviar.
  */
 function NotaInterna({ nota, onBorrar }: { nota: NotaDto; onBorrar?: (n: NotaDto) => void }) {
+  const { t: tr } = useI18n();
   return (
     <div
       data-nota-id={nota.id}
@@ -217,16 +224,16 @@ function NotaInterna({ nota, onBorrar }: { nota: NotaDto; onBorrar?: (n: NotaDto
     >
       <div className="mb-0.5 flex items-center gap-1.5 text-[11.5px] font-semibold text-warning-text">
         <Lock className="h-3 w-3" strokeWidth={2} aria-hidden />
-        <span>Nota interna</span>
+        <span>{tr("Nota interna")}</span>
         <span className="font-normal opacity-80">
-          · {nota.autor?.nombre ?? "Alguien del equipo"} · {bubbleTime(nota.createdAt)}
+          · {nota.autor?.nombre ?? tr("Alguien del equipo")} · {bubbleTime(nota.createdAt)}
         </span>
         {nota.puedeBorrar && onBorrar && (
           <button
             type="button"
             onClick={() => onBorrar(nota)}
-            aria-label="Borrar nota interna"
-            title="Borrar nota"
+            aria-label={tr("Borrar nota interna")}
+            title={tr("Borrar nota")}
             className="ml-auto rounded p-0.5 opacity-70 hover:bg-warning-soft hover:opacity-100"
           >
             <Trash2 className="h-3.5 w-3.5" strokeWidth={1.8} />
@@ -369,8 +376,8 @@ type Intercalado =
   | ({ clase: "nota" } & NotaDto)
   | ({ clase: "evento" } & EventoHiloDto);
 
-function bubbleTime(iso: string): string {
-  return new Date(iso).toLocaleTimeString("es-MX", {
+function bubbleTime(iso: string, tr: Translator = translator("es")): string {
+  return new Date(iso).toLocaleTimeString(tr.intl, {
     hour: "2-digit",
     minute: "2-digit",
     hour12: false,
@@ -419,6 +426,7 @@ export function MessageThread({
   /** 072 — Por qué no se puede reaccionar ahora (ventana cerrada), o null. */
   reaccionBloqueada?: string | null;
 }) {
+  const { t: tr } = useI18n();
   const scrollRef = useRef<HTMLDivElement>(null);
   // 045 — El hilo se queda abajo mientras crece (una foto o un audio que
   // terminan de cargar), salvo que el operador haya subido a leer.
@@ -460,9 +468,11 @@ export function MessageThread({
     resaltadoTimer.current = setTimeout(() => setResaltado(null), 1600);
   }, []);
 
+  const saltoTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(
     () => () => {
       if (resaltadoTimer.current) clearTimeout(resaltadoTimer.current);
+      if (saltoTimer.current) clearTimeout(saltoTimer.current);
     },
     []
   );
@@ -472,14 +482,23 @@ export function MessageThread({
   // mensaje nuevo, sí.
   const anclaRef = useRef<{ messageId: string; largo: number } | null>(null);
   const saltoHecho = useRef<number | null>(null);
+  // El resaltado del salto se deriva en el render (084): está mientras el
+  // mensaje ya llegó y no han pasado 2.5 s. El efecto solo deja el ancla y
+  // pone el reloj.
+  const [saltoVencido, setSaltoVencido] = useState<number | null>(null);
+  const resaltadoSalto =
+    irA && irA.nonce !== saltoVencido && messages.some((m) => m.id === irA.messageId)
+      ? irA.messageId
+      : null;
+  const resaltadoVisible = resaltado ?? resaltadoSalto;
   useEffect(() => {
     if (!irA || saltoHecho.current === irA.nonce) return;
     if (!messages.some((m) => m.id === irA.messageId)) return;
     saltoHecho.current = irA.nonce;
     anclaRef.current = { messageId: irA.messageId, largo: messages.length };
-    setResaltado(irA.messageId);
-    if (resaltadoTimer.current) clearTimeout(resaltadoTimer.current);
-    resaltadoTimer.current = setTimeout(() => setResaltado(null), 2500);
+    const nonce = irA.nonce;
+    if (saltoTimer.current) clearTimeout(saltoTimer.current);
+    saltoTimer.current = setTimeout(() => setSaltoVencido(nonce), 2500);
   }, [irA, messages]);
 
   useEffect(() => {
@@ -554,7 +573,7 @@ export function MessageThread({
                 }
               : undefined
           }
-          onCopied={(ok) => setNotice(ok ? "Texto copiado" : "No se pudo copiar el texto")}
+          onCopied={(ok) => setNotice(ok ? tr("Texto copiado") : tr("No se pudo copiar el texto"))}
           reaccion={accionReaccion(menuDe)}
         />
       )}
@@ -582,11 +601,14 @@ export function MessageThread({
         const grouped =
           !newDay && prev !== undefined && prev.direction === m.direction;
         const out = m.direction === "out";
+        // #196 — Quien lo mandó lo borró en WhatsApp: como allá, ni se
+        // enseña ni se cita, reenvía, copia o reacciona.
+        const borrado = Boolean(m.deletedAt);
         // 059 — Qué acciones tiene esta burbuja.
-        const puedeCitar = Boolean(onReply && m.quotable);
-        const puedeReenviar = Boolean(onForwarded && claseReenvio(m));
-        const textoCopiable = m.media ? m.media.caption : m.text;
-        const reaccion = accionReaccion(m);
+        const puedeCitar = Boolean(onReply && m.quotable) && !borrado;
+        const puedeReenviar = Boolean(onForwarded && claseReenvio(m)) && !borrado;
+        const textoCopiable = borrado ? null : m.media ? m.media.caption : m.text;
+        const reaccion = borrado ? undefined : accionReaccion(m);
         const tieneMenu =
           puedeCitar || puedeReenviar || Boolean(textoCopiable) || Boolean(reaccion);
 
@@ -596,7 +618,7 @@ export function MessageThread({
             {newDay && (
               <div className="my-3 flex justify-center">
                 <span className="kicker rounded-full border border-border-strong bg-background px-3 py-1 text-text-2 shadow-sm">
-                  {dayLabel(m.createdAt)}
+                  {dayLabel(m.createdAt, tr)}
                 </span>
               </div>
             )}
@@ -624,10 +646,10 @@ export function MessageThread({
                     ? "burbuja-out border-bubble-out-border bg-bubble-out"
                     : "burbuja-in border-bubble-in-border bg-bubble-in",
                   !grouped && (out ? "rounded-tr-[5px]" : "rounded-tl-[5px]"),
-                  resaltado === m.id && "ring-2 ring-brand"
+                  resaltadoVisible === m.id && "ring-2 ring-brand"
                 )}
               >
-                {m.replyTo && (
+                {m.replyTo && !borrado && (
                   <QuoteBlock
                     cita={m.replyTo}
                     contactName={contactName}
@@ -635,7 +657,15 @@ export function MessageThread({
                     className="mb-1.5"
                   />
                 )}
-                {m.media ? (
+                {borrado ? (
+                  <span
+                    className="inline-flex items-center gap-1.5 italic text-text-3"
+                    data-eliminado
+                  >
+                    <Ban className="h-3.5 w-3.5 shrink-0" strokeWidth={1.7} />
+                    {tr("Este mensaje fue eliminado")}
+                  </span>
+                ) : m.media ? (
                   <span className="block">
                     <MediaBlock media={m.media} />
                     {m.media.caption && (
@@ -672,7 +702,7 @@ export function MessageThread({
                 ) : (
                   <span className="inline-flex items-center gap-1.5 text-text-3">
                     <Paperclip className="h-3.5 w-3.5" strokeWidth={1.7} />
-                    {mediaLabel(m.type)}
+                    {mediaLabel(m.type, tr.locale)}
                     {m.text ? ` — ${m.text}` : ""}
                   </span>
                 )}
@@ -680,20 +710,18 @@ export function MessageThread({
                   {m.aiGenerated && (
                     <span
                       className="inline-flex items-center gap-0.5 text-[10px] font-medium text-brand-ink"
-                      title="Respuesta generada por IA"
+                      title={tr("Respuesta generada por IA")}
                     >
-                      <Sparkles className="h-3 w-3" strokeWidth={1.7} /> IA
-                    </span>
+                      <Sparkles className="h-3 w-3" strokeWidth={1.7} /> {tr(" IA")}</span>
                   )}
                   {m.origin === "manual" && (
                     <span
                       className="inline-flex items-center gap-0.5 text-[10px] font-medium text-text-3"
-                      title="Enviado a mano desde la app de WhatsApp Business"
+                      title={tr("Enviado a mano desde la app de WhatsApp Business")}
                     >
-                      <Smartphone className="h-3 w-3" strokeWidth={1.7} /> Celular
-                    </span>
+                      <Smartphone className="h-3 w-3" strokeWidth={1.7} /> {tr(" Celular")}</span>
                   )}
-                  {m.editedAt && (
+                  {m.editedAt && !borrado && (
                     <span
                       className="text-[10px] italic text-text-3"
                       title={`Editado a las ${bubbleTime(m.editedAt)}`}
@@ -703,11 +731,25 @@ export function MessageThread({
                     </span>
                   )}
                   <span className="font-mono text-[10px] tracking-[0.04em] text-text-3">
-                    {bubbleTime(m.createdAt)}
+                    {bubbleTime(m.createdAt, tr)}
                   </span>
                   {out && <StatusTicks status={m.status} />}
                 </span>
-                {m.editedAt && (
+                {borrado && (
+                  // #196 — El renglón se queda: el equipo pudo haberlo leído
+                  // y contestado, y puede volver a verlo.
+                  <details className="clear-both mt-1 text-[11.5px] leading-snug text-text-3" data-original-eliminado>
+                    <summary className="cursor-pointer select-none hover:text-text-2">
+                      {tr("Ver lo que decía")}
+                    </summary>
+                    <p className="mt-1 whitespace-pre-wrap break-words border-l-2 border-border pl-2">
+                      {m.media
+                        ? `${mediaLabel(m.type)}${m.media.caption ? ` — ${m.media.caption}` : ""}`
+                        : m.text || "(sin texto)"}
+                    </p>
+                  </details>
+                )}
+                {m.editedAt && !borrado && (
                   // 074 — Lo que decía la primera vez: lo que el equipo pudo
                   // haber leído y contestado.
                   <details className="clear-both mt-1 text-[11.5px] leading-snug text-text-3" data-original>
@@ -728,8 +770,8 @@ export function MessageThread({
                       strokeWidth={1.8}
                     />
                     <span>
-                      <span className="font-semibold">No se entregó.</span>{" "}
-                      {m.error ?? "Meta no informó el motivo."}
+                      <span className="font-semibold">{tr("No se entregó.")}</span>{" "}
+                      {m.error ?? tr("Meta no informó el motivo.")}
                     </span>
                   </p>
                 )}
@@ -768,8 +810,8 @@ export function MessageThread({
                     <button
                       type="button"
                       onClick={() => onReply!(m)}
-                      aria-label="Responder"
-                      title="Responder"
+                      aria-label={tr("Responder")}
+                      title={tr("Responder")}
                       className={ICONO_ACCION}
                     >
                       <Reply className="h-4 w-4" strokeWidth={1.7} />
@@ -783,8 +825,8 @@ export function MessageThread({
                         setNotice(null);
                         setForwarding(m);
                       }}
-                      aria-label="Reenviar"
-                      title="Reenviar"
+                      aria-label={tr("Reenviar")}
+                      title={tr("Reenviar")}
                       className={ICONO_ACCION}
                     >
                       <Forward className="h-4 w-4" strokeWidth={1.7} />
@@ -836,6 +878,7 @@ function MenuMensaje({
   onCopied: (ok: boolean) => void;
   reaccion?: AccionReaccion;
 }) {
+  const { t: tr } = useI18n();
   const texto = message.media ? message.media.caption : message.text;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -873,7 +916,7 @@ function MenuMensaje({
     <div className="fixed inset-0 z-50 bg-overlay" onClick={onClose}>
       <div
         role="menu"
-        aria-label="Acciones del mensaje"
+        aria-label={tr("Acciones del mensaje")}
         className="fixed inset-x-0 bottom-0 rounded-t-2xl border-t bg-card p-2 pb-[max(env(safe-area-inset-bottom),0.5rem)] text-card-foreground shadow-xl"
         onClick={(e) => e.stopPropagation()}
       >
@@ -882,9 +925,9 @@ function MenuMensaje({
             <FilaReacciones reaccion={reaccion} onElegido={onClose} />
           </div>
         )}
-        {onReply && item("Responder", Reply, onReply)}
-        {onForward && item("Reenviar", Forward, onForward)}
-        {texto && item("Copiar texto", Copy, () => void copiar(texto))}
+        {onReply && item(tr("Responder"), Reply, onReply)}
+        {onForward && item(tr("Reenviar"), Forward, onForward)}
+        {texto && item(tr("Copiar texto"), Copy, () => void copiar(texto))}
       </div>
     </div>
   );

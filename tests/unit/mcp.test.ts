@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
  * MCP de Vocero: el protocolo y la traducción herramienta → API v1.
@@ -10,7 +10,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
  */
 
 const st = vi.hoisted(() => ({
-  auth: { status: "ok" as "ok" | 401 | 403, scopes: ["read"] as string[] },
+  auth: { status: "ok" as "ok" | 401 | 403, scopes: ["read"] as string[], rol: "owner" },
   limite: true,
   pedidas: [] as { ruta: string; method: string; url: URL; auth: string | null; body: unknown; params: unknown }[],
   respuesta: null as null | Response,
@@ -21,11 +21,17 @@ vi.mock("@/server/api-v1/handler", () => ({
   limitado: () => Response.json({ error: { code: "rate_limited" } }, { status: 429 }),
   autenticarLlave: async () =>
     st.auth.status === "ok"
-      ? { ctx: {}, llave: { id: "ak_1", scopes: st.auth.scopes } }
+      ? {
+          // Como el de verdad: lo que pide la llave, recortado al rol de hoy.
+          ctx: { capabilities: st.auth.scopes.filter((s) => s !== "send" && (s !== "configure" || st.auth.rol !== "member")) },
+          llave: { id: "ak_1", scopes: st.auth.scopes },
+        }
       : Response.json({ error: { code: st.auth.status === 401 ? "invalid_key" : "insufficient_scope" } }, { status: st.auth.status }),
 }));
 vi.mock("@/lib/rate-limit", () => ({ checkRateLimit: () => ({ allowed: st.limite, remaining: 1 }) }));
 process.env.APP_BASE_URL = "https://crm.negocio.test";
+// Las cuentas de herramientas son sin el módulo; quien lo prueba lo enciende (el CI corre con la bandera).
+delete process.env.AUTOMATIZACIONES;
 
 function espia(ruta: string) {
   return async (req: Request, ctx: { params: Promise<unknown> }) => {
@@ -64,9 +70,21 @@ vi.mock("@/app/api/v1/pipeline/stages/[id]/route", () => ({ PATCH: espia("stage"
 vi.mock("@/app/api/v1/quick-replies/route", () => ({ GET: espia("quick-replies"), POST: espia("quick-replies") }));
 vi.mock("@/app/api/v1/quick-replies/[id]/route", () => ({ PATCH: espia("quick-reply"), DELETE: espia("quick-reply") }));
 vi.mock("@/app/api/v1/brain/route", () => ({ GET: espia("brain") }));
+// 085 — Automatizaciones (solo con su bandera).
+vi.mock("@/app/api/v1/automations/route", () => ({ GET: espia("automations"), POST: espia("automations") }));
+vi.mock("@/app/api/v1/automations/catalog/route", () => ({ GET: espia("automation-catalog") }));
+vi.mock("@/app/api/v1/automations/policy/route", () => ({ PUT: espia("automation-policy") }));
+vi.mock("@/app/api/v1/automations/[id]/route", () => ({ GET: espia("automation"), PATCH: espia("automation"), DELETE: espia("automation") }));
+vi.mock("@/app/api/v1/automations/[id]/preview/route", () => ({ POST: espia("automation-preview") }));
+vi.mock("@/app/api/v1/automations/[id]/pause/route", () => ({ POST: espia("automation-pause") }));
+vi.mock("@/app/api/v1/followups/route", () => ({ GET: espia("followups") }));
+vi.mock("@/app/api/v1/followups/[id]/cancel/route", () => ({ POST: espia("followup-cancel") }));
+vi.mock("@/app/api/v1/contacts/[id]/followup-opt-out/route", () => ({ PUT: espia("opt-out") }));
 vi.mock("@/app/api/v1/ai/route", () => ({ GET: espia("ai"), PUT: espia("ai") }));
 
 import { responderMcp, VERSIONES } from "@/server/mcp/servidor";
+import { HERRAMIENTAS_AUTOMATIZACIONES } from "@/server/mcp/automatizaciones";
+import { GUIA_AUTOMATIZACIONES } from "@/server/mcp/guia-automatizaciones";
 import { HERRAMIENTAS } from "@/server/mcp/herramientas";
 import { GUIA_CONFIGURAR } from "@/server/mcp/guia";
 import { GUIA_PROBAR } from "@/server/mcp/guia-probar";
@@ -90,7 +108,7 @@ async function llamar(name: string, args: Record<string, unknown> = {}) {
 }
 
 beforeEach(() => {
-  st.auth = { status: "ok", scopes: ["read"] };
+  st.auth = { status: "ok", scopes: ["read"], rol: "owner" };
   st.limite = true;
   st.pedidas = [];
   st.respuesta = null;
@@ -278,6 +296,15 @@ describe("configurar el agente por el MCP", () => {
     expect(ns.indexOf("save_ai_key")).toBeLessThan(ns.indexOf("search_contacts"));
   });
 
+  it("si a la persona le quitan el rol, su llave con configure deja de ver y de llamar esas herramientas", async () => {
+    st.auth.scopes = ["read", "operate", "configure"];
+    st.auth.rol = "member";
+    const ns = await nombres();
+    expect(ns).toContain("move_lead");
+    expect(ns).not.toContain("update_agent_config");
+    expect((await llamar("update_agent_config", { instructions: "x" })).result?.isError).toBe(true);
+    expect(st.pedidas).toHaveLength(0);
+  });
   it("sin configure, llamarla no llega a la API", async () => {
     st.auth.scopes = ["read", "operate"];
     const r = await llamar("update_agent_config", { instructions: "x" });
@@ -356,7 +383,7 @@ describe("configurar el agente por el MCP", () => {
     const existentes = new Set(HERRAMIENTAS.map((t) => t.name));
     // Lo que va entre comillas invertidas y no es herramienta: códigos de
     // error, tipos de acción de la simulación y los nombres de los prompts.
-    const noSonHerramientas = new Set(["configurar_vocero", "probar_agente", "sin_cerebro"]);
+    const noSonHerramientas = new Set(["configurar_vocero", "probar_agente", "sin_cerebro", "estetica_salud"]);
     for (const guia of [GUIA_CONFIGURAR, GUIA_PROBAR]) {
       const nombradas = [...guia.matchAll(/`([a-z]+_[a-z_]+)`/g)].map((m) => m[1]!);
       expect(nombradas.filter((n) => !existentes.has(n) && !noSonHerramientas.has(n))).toEqual([]);
@@ -413,5 +440,58 @@ describe("probar el agente sin WhatsApp", () => {
     for (const caso of ["Desconfianza", "Baja", "no está en el conocimiento", "hablar con una persona", "Otro bot"]) {
       expect(GUIA_PROBAR).toContain(caso);
     }
+  });
+});
+
+describe("085 · automatizaciones: solo con la bandera AUTOMATIZACIONES", () => {
+  const antes = process.env.AUTOMATIZACIONES;
+  beforeEach(() => {
+    process.env.AUTOMATIZACIONES = "on";
+    st.auth.scopes = ["read", "operate", "send", "configure"];
+  });
+  afterEach(() => {
+    if (antes === undefined) delete process.env.AUTOMATIZACIONES;
+    else process.env.AUTOMATIZACIONES = antes;
+  });
+  const lista = async () => ((await (await rpc("tools/list")).json()).result.tools as { name: string }[]).map((t) => t.name);
+  const promptsVistos = async () => ((await (await rpc("prompts/list")).json()).result.prompts as { name: string }[]).map((p) => p.name);
+  const instrucciones = async () => (await (await rpc("initialize", { protocolVersion: "2025-06-18" })).json()).result.instructions as string;
+
+  it("apagada no se ve ni se puede llamar", async () => {
+    delete process.env.AUTOMATIZACIONES;
+    expect(await lista()).toHaveLength(HERRAMIENTAS.length);
+    expect((await llamar("list_automations")).error?.code).toBe(-32602);
+    expect(await promptsVistos()).not.toContain("configurar_automatizaciones");
+    expect(await instrucciones()).not.toContain("Automatizaciones");
+    expect(st.pedidas).toHaveLength(0);
+  });
+
+  it("encendida suma sus herramientas, su guía y su frase en las instrucciones", async () => {
+    expect(await lista()).toHaveLength(HERRAMIENTAS.length + HERRAMIENTAS_AUTOMATIZACIONES.length);
+    expect(await promptsVistos()).toContain("configurar_automatizaciones");
+    expect(await instrucciones()).toContain("get_automation_catalog");
+    await llamar("list_automations");
+    expect(st.pedidas[0]).toMatchObject({ ruta: "automations", method: "GET", auth: LLAVE });
+  });
+
+  it("encender y programar NO existen: le escriben a clientes y el MCP no le escribe a nadie", async () => {
+    const vistas = await lista();
+    for (const n of ["enable_automation", "schedule_followup"]) {
+      expect(vistas).not.toContain(n);
+      expect((await llamar(n, { automationId: "au_1", conversationId: "cv_1" })).error?.code).toBe(-32602);
+    }
+    expect(HERRAMIENTAS_AUTOMATIZACIONES.some((t) => (t.scope as string) === "send")).toBe(false);
+    expect(st.pedidas).toHaveLength(0);
+  });
+
+  it("la guía es la misma skill del plugin y solo nombra herramientas que existen", async () => {
+    const p = await (await rpc("prompts/get", { name: "configurar_automatizaciones" })).json();
+    expect(p.result.messages[0].content.text).toBe(GUIA_AUTOMATIZACIONES);
+    const skill = readFileSync(join(process.cwd(), "plugin/vocero/skills/configurar-automatizaciones/SKILL.md"), "utf8").replace(/\r\n/g, "\n");
+    expect(skill.replace(/^---\n[\s\S]*?\n---\n\n/, "")).toBe(GUIA_AUTOMATIZACIONES);
+    const existentes = new Set([...HERRAMIENTAS, ...HERRAMIENTAS_AUTOMATIZACIONES].map((t) => t.name));
+    const nombradas = [...GUIA_AUTOMATIZACIONES.matchAll(/`([a-z]+_[a-z_]+)`/g)].map((m) => m[1]!);
+    expect(nombradas.length).toBeGreaterThan(5);
+    expect(nombradas.filter((n) => !existentes.has(n))).toEqual([]);
   });
 });

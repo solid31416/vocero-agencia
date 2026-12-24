@@ -9,6 +9,7 @@ export async function register(): Promise<void> {
       checkMediaDir,
       cleanupOrphanRuns,
       encryptLegacySecrets,
+      resumeAutomatizaciones,
       resumeDispatch,
       resumeWebhooks,
     } = await import("./instrumentation-node");
@@ -17,6 +18,7 @@ export async function register(): Promise<void> {
     await encryptLegacySecrets();
     resumeDispatch();
     resumeWebhooks();
+    resumeAutomatizaciones();
     // Módulo de la agencia: recordatorios de cita (RECORDATORIOS_CITAS).
     const { iniciarRecordatorios } = await import("./server/recordatorios/worker");
     iniciarRecordatorios();

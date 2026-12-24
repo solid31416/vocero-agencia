@@ -1,6 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
+import { useCargar } from "@/components/use-cargar";
+import { systemText, type MessageKey } from "@/lib/i18n";
+import { useI18n } from "@/components/i18n-provider";
 import { Trash2, UserPlus } from "lucide-react";
 import { ContactAvatar } from "@/components/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -17,7 +20,16 @@ type Member = {
   createdAt: string;
 };
 
-export function TeamClient() {
+const ROLES: Record<string, MessageKey> = {
+  owner: "Propietario",
+  admin: "Administrador",
+  member: "Miembro",
+};
+
+/** Dar de alta y cambiar roles es del propietario; los demás ven la lista. */
+export function TeamClient({ esPropietario = false }: { esPropietario?: boolean }) {
+  const { t: tr } = useI18n();
+
   const [members, setMembers] = useState<Member[]>([]);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -26,6 +38,8 @@ export function TeamClient() {
   const [created, setCreated] = useState<{ email: string; password: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [cambiando, setCambiando] = useState<string | null>(null);
+  const [aviso, setAviso] = useState<{ ok: boolean; texto: string } | null>(null);
 
   const refetch = useCallback(async () => {
     const res = await fetch("/api/settings/team").catch(() => null);
@@ -34,9 +48,7 @@ export function TeamClient() {
     setMembers(data.members);
   }, []);
 
-  useEffect(() => {
-    void refetch();
-  }, [refetch]);
+  useCargar(refetch);
 
   function generatePassword() {
     const alphabet =
@@ -46,6 +58,26 @@ export function TeamClient() {
     setTempPassword(
       Array.from(bytes, (b) => alphabet[b % alphabet.length]).join("")
     );
+  }
+
+  async function cambiarRol(m: Member, role: "admin" | "member") {
+    setCambiando(m.id);
+    setAviso(null);
+    const res = await fetch(`/api/settings/team/${m.id}`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ role }),
+    }).catch(() => null);
+    if (res?.ok) {
+      setMembers((lista) => lista.map((x) => (x.id === m.id ? { ...x, role } : x)));
+      setAviso({ ok: true, texto: tr("Listo, el cambio ya vale. Si esa persona tiene Vocero abierto, que recargue la página.") });
+    } else {
+      const data = (await res?.json().catch(() => null)) as {
+        error?: { message?: string };
+      } | null;
+      setAviso({ ok: false, texto: systemText(tr.locale, data?.error?.message ?? tr("No se pudo cambiar el rol")) });
+    }
+    setCambiando(null);
   }
 
   async function create() {
@@ -62,7 +94,7 @@ export function TeamClient() {
       const data = (await res?.json().catch(() => null)) as {
         error?: { message?: string };
       } | null;
-      setError(data?.error?.message ?? "No se pudo crear la cuenta");
+      setError(data?.error?.message ?? tr("No se pudo crear la cuenta"));
       return;
     }
     setCreated({ email, password: tempPassword });
@@ -91,18 +123,16 @@ export function TeamClient() {
 
   return (
     <div className="max-w-2xl space-y-6">
-      <Card>
+      {esPropietario && <Card>
         <CardHeader>
-          <CardTitle>Crear cuenta de equipo</CardTitle>
+          <CardTitle>{tr("Crear cuenta de equipo")}</CardTitle>
           <CardDescription>
-            Sin correos ni invitaciones: comparte tú mismo la contraseña
-            temporal con tu compañero (se muestra UNA sola vez).
-          </CardDescription>
+            {tr("Sin correos ni invitaciones: comparte tú mismo la contraseña temporal con tu compañero (se muestra UNA sola vez).")}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="grid gap-4 md:grid-cols-2">
             <div className="space-y-1.5">
-              <Label htmlFor="team-name">Nombre</Label>
+              <Label htmlFor="team-name">{tr("Nombre")}</Label>
               <Input
                 id="team-name"
                 value={name}
@@ -110,7 +140,7 @@ export function TeamClient() {
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="team-email">Correo</Label>
+              <Label htmlFor="team-email">{tr("Correo")}</Label>
               <Input
                 id="team-email"
                 type="email"
@@ -120,17 +150,16 @@ export function TeamClient() {
             </div>
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="team-password">Contraseña temporal</Label>
+            <Label htmlFor="team-password">{tr("Contraseña temporal")}</Label>
             <div className="flex gap-2">
               <Input
                 id="team-password"
                 value={tempPassword}
                 onChange={(e) => setTempPassword(e.target.value)}
-                placeholder="mínimo 8 caracteres"
+                placeholder={tr("mínimo 8 caracteres")}
               />
               <Button variant="outline" onClick={generatePassword}>
-                Generar
-              </Button>
+                {tr("Generar")}</Button>
             </div>
           </div>
           <label className="flex items-start gap-2 text-sm">
@@ -141,21 +170,20 @@ export function TeamClient() {
               onChange={(e) => setAdmin(e.target.checked)}
             />
             <span>
-              Administrador
+              {tr("Administrador")}
               <span className="block text-xs text-muted-foreground">
                 Puede configurar WhatsApp, la IA y los ajustes (p. ej. el usuario
                 del revisor de Meta). Sin marcar: solo atiende conversaciones.
               </span>
             </span>
           </label>
-          {error && <p className="text-sm text-destructive">{error}</p>}
+          {error && <p className="text-sm text-destructive">{systemText(tr.locale, error)}</p>}
           {created && (
             <div className="rounded-md border border-success-soft bg-success-tint p-3 text-sm">
-              <p className="font-medium text-success-text">Cuenta creada ✓</p>
+              <p className="font-medium text-success-text">{tr("Cuenta creada ✓")}</p>
               <p className="mt-1 text-success-text opacity-90">
-                Comparte estos datos ahora (no se volverán a mostrar):
-                <br />
-                <code>{created.email}</code> · contraseña{" "}
+                {tr("Comparte estos datos ahora (no se volverán a mostrar):")}<br />
+                <code>{created.email}</code> {tr(" · contraseña")}{" "}
                 <code>{created.password}</code>
               </p>
             </div>
@@ -167,29 +195,47 @@ export function TeamClient() {
             onClick={() => void create()}
           >
             <UserPlus className="h-4 w-4" />
-            {saving ? "Creando…" : "Crear cuenta"}
+            {saving ? tr("Creando…") : tr("Crear cuenta")}
           </Button>
         </CardContent>
-      </Card>
+      </Card>}
 
       <div className="space-y-2">
         <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-          Miembros
-        </p>
+          {tr("Miembros")}</p>
+        <p className="text-sm text-text-2">
+          {tr("Un administrador puede cambiar la configuración: el agente, WhatsApp, la IA, la agenda y las plantillas. La marca, los demás canales y este equipo son solo del propietario.")}</p>
+        {aviso && (
+          <p role="status" className={`text-sm ${aviso.ok ? "text-success-text" : "text-destructive"}`}>
+            {aviso.texto}
+          </p>
+        )}
         {members.map((m) => (
           <div
             key={m.id}
-            className="flex items-center gap-3 rounded-lg border bg-card px-4 py-3"
+            data-miembro={m.email}
+            className="flex flex-wrap items-center gap-3 rounded-lg border bg-card px-4 py-3"
           >
             <ContactAvatar name={m.name} seed={m.id} size="sm" />
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-medium">{m.name}</p>
-              <p className="text-xs text-muted-foreground">{m.email}</p>
+              <p className="truncate text-xs text-muted-foreground">{m.email}</p>
             </div>
             <Badge variant={m.role === "owner" ? "default" : "secondary"}>
-              {m.role === "owner" ? "Propietario" : m.role === "admin" ? "Administrador" : "Miembro"}
+              {tr(ROLES[m.role] ?? "Miembro")}
             </Badge>
-            {m.role !== "owner" && (
+            {esPropietario && m.role !== "owner" && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="w-full sm:w-auto"
+                disabled={cambiando !== null}
+                onClick={() => void cambiarRol(m, m.role === "admin" ? "member" : "admin")}
+              >
+                {m.role === "admin" ? tr("Quitar administrador") : tr("Hacer administrador")}
+              </Button>
+            )}
+            {esPropietario && m.role !== "owner" && (
               <Button
                 variant="ghost"
                 size="sm"

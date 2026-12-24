@@ -1,3 +1,5 @@
+
+import { getI18n } from "@/server/i18n";
 import { redirect } from "next/navigation";
 import { cookies, headers } from "next/headers";
 import { getSessionOrNull } from "@/lib/auth/session";
@@ -19,6 +21,8 @@ import { AvisoMensajesBanner } from "@/components/avisos/aviso-mensajes";
 export default async function AppLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
+  const { t: tr } = await getI18n();
+
   const session = await getSessionOrNull();
   if (!session) redirect("/login");
   const branding = await getBranding(session.organizationId);
@@ -37,7 +41,7 @@ export default async function AppLayout({
   return (
     <AppShell
       branding={branding}
-      userName={authSession?.user.name ?? "Usuario"}
+      userName={authSession?.user.name ?? tr("Usuario")}
       role={session.role}
       apariencia={apariencia}
       // Se resuelve aquí, en el servidor: el cliente no ve `SOURCE_COMMIT`.

@@ -196,6 +196,7 @@ export async function borrarDatosDePrueba(
       schema.offeredSlot,
       schema.iaVuelta,
       schema.conversationNote,
+      schema.scheduledFollowup,
       schema.conversionEvent,
     ]) {
       await tx

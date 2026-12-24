@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import Link from "next/link";
 import { CalendarClock, Plus, Trash2 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -20,6 +20,7 @@ import {
   type EnvioDto,
   type Paso,
 } from "@/lib/seguimiento";
+import { useCargar } from "@/components/use-cargar";
 
 /**
  * Módulo de la agencia (Treviño AI) — Ajustes → Seguimiento.
@@ -64,9 +65,7 @@ export function SeguimientoClient() {
     setConfig(d.config);
   }, []);
 
-  useEffect(() => {
-    void cargar();
-  }, [cargar]);
+  useCargar(cargar);
 
   if (!datos || !config) {
     return aviso ? <p className="text-sm text-danger-text">{aviso.texto}</p> : null;

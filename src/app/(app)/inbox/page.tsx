@@ -24,10 +24,12 @@ export default async function InboxPage() {
   // servidor lo exige en la ruta; esto solo decide si la opción se enseña.
   const session = await getSessionOrNull();
 
+  const configura = canConfigure(session?.role);
   return (
     <InboxClient
       channels={channels}
-      canDelete={canConfigure(session?.role)}
+      canDelete={configura}
+      puedeCargarDemo={configura}
       agenda={agendaEnabled()}
       seguimiento={seguimientoEnabled()}
       avisarAlReactivar={avisoReactivarEnabled()}

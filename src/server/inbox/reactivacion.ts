@@ -134,11 +134,12 @@ export function finDePausa(duracion: DuracionPausa, tz: string, now = new Date()
 export async function anotarSalidaDelEquipo(
   organizationId: string,
   conversationId: string,
-  at: Date = new Date()
+  at: Date = new Date(),
+  db: Pick<ReturnType<typeof getDb>, "update"> = getDb()
 ): Promise<void> {
   const c = schema.conversation;
   const ts = at.toISOString();
-  await getDb()
+  await db
     .update(c)
     .set({
       lastTeamOutAt: sql`greatest(coalesce(${c.lastTeamOutAt}, ${ts}::timestamp), ${ts}::timestamp)`,
@@ -193,6 +194,7 @@ export async function devolverALaIaSiToca(
           handoffAt: null,
           handoffReason: null,
           aiPausedUntil: null,
+          aiPausedByHandAt: null,
           updatedAt: now,
         })
         .where(scoped(c.organizationId, organizationId, eq(c.id, conversationId)));

@@ -5,6 +5,159 @@ sigue el SemVer del [README](README.md#versiones): una menor trae funciones
 nuevas y actualizar es redesplegar. Desde 1.4.0, cada tag `vX.Y.Z` publica la
 imagen `ghcr.io/kevinrivm/vocero-crm:X.Y.Z`.
 
+## 2.18.0 — 2026-12-22
+
+Dile a Vocero a qué se dedica el negocio y el agente sigue las reglas de
+cuidado de ese sector. El primero es «Salud y estética». Quien no elija sector
+no nota ningún cambio.
+
+**Para actualizar:** redespliega con la etiqueta `2.18.0`. La migración `0038`
+se aplica sola al arrancar y solo agrega una columna. Sin variables nuevas.
+**Actualiza también Nea a la `2.1.0`:** una anterior no conoce el sector, y la
+pantalla Agente lo avisa. Con `docker compose` ya viene fijada, salvo que
+tengas `NEA_VERSION` en tu `.env`: ahí cámbiala tú.
+
+### Nuevo
+
+- **Sector del negocio en la pantalla Agente** (spec 067, #195, de
+  @nicoloaiza). Con «Salud y estética», el agente no diagnostica, no promete
+  resultados ni juzga fotos del caso: ofrece la valoración presencial y pasa a
+  una persona las dudas clínicas. Esas reglas pesan más que las instrucciones y
+  el conocimiento, y también valen para los seguimientos automáticos. Es una
+  IA: el riesgo baja mucho, pero conviene probarlo en el Laboratorio.
+- **Se elige también por la API y el MCP** (`sector`). Solo lo cambian el
+  propietario y los administradores.
+- **Nea 2.1.0** en las instalaciones con `docker compose`, Hostinger y Render.
+  Además del sector, si promete que alguien va a escribir, pasa la conversación
+  a una persona, y ya no se queda callada sin aviso
+  ([sus cambios](https://github.com/kevinrivm/nea-agent/releases/tag/v2.1.0)).
+
+## 2.17.0 — 2026-12-22
+
+Configurar el CRM ya es solo del propietario y de los administradores, y el
+propietario por fin puede nombrarlos desde Ajustes → Equipo.
+
+**Antes de actualizar:** si alguien con rol de miembro cambia el agente, el
+conocimiento, las etapas, el horario de la agenda o las plantillas, corre el
+Laboratorio o importa contactos, dejará de poder hacerlo. Después de
+actualizar, el propietario entra a Ajustes → Equipo y toca «Hacer
+administrador» junto a esa persona.
+
+**Para actualizar:** redespliega con la etiqueta `2.17.0`. Sin migraciones ni
+variables nuevas.
+
+### Nuevo
+
+- **Nombrar y quitar administradores** (#248). Ajustes → Equipo enseña el rol
+  de cada persona, y el propietario lo cambia con un botón. Vale de inmediato,
+  sin volver a iniciar sesión; quien tenga Vocero abierto recarga la página
+  para ver los botones. El rol de propietario no se da ni se quita.
+- **Qué puede un administrador:** configurar el agente, el conocimiento,
+  WhatsApp, la IA, la agenda, las etapas, las plantillas y las
+  automatizaciones. La marca, Instagram, Messenger, TikTok y el equipo siguen
+  siendo solo del propietario. Las notas de la 2.15.0 hablaban de «los canales»
+  en general: para un administrador es solo WhatsApp.
+
+### Seguridad
+
+- **Un miembro ya no cambia la configuración**, ni desde la pantalla ni por la
+  API. Tampoco carga los datos de demostración. Sigue atendiendo la Bandeja,
+  dando de alta contactos, moviendo tratos y agendando citas.
+- **Se cerraron las rutas de equipo que trae la librería de inicio de sesión**
+  (`/api/auth/organization/*`). Por ahí, cualquier miembro podía crear otra
+  organización en la misma instalación y quedar como su propietario. Vocero no
+  usa esas rutas.
+- **Quitar el rol también vale para las llaves:** las llaves de API y las apps
+  de esa persona dejan de configurar, y el MCP ya no le ofrece esas
+  herramientas.
+
+## 2.16.0 — 2026-12-22
+
+La IA ya puede retomar sola a quien dejó de contestar: el cliente dice «te pago
+el viernes» y ese viernes le escribe. Viene apagado: quien no lo encienda no
+nota ningún cambio.
+
+**Para actualizar:** redespliega con la etiqueta `2.16.0`. La migración `0037`
+se aplica sola al arrancar y solo agrega tablas y columnas. Hay una variable
+nueva, opcional: `AUTOMATIZACIONES=on`.
+
+### Nuevo
+
+- **Seguimientos automáticos** (spec 085, #246), detrás de
+  `AUTOMATIZACIONES=on`. En Agente → Automatizaciones escribes con tus palabras
+  cuándo retomar a un cliente, lo pruebas con una vista previa sobre tus
+  conversaciones reales, sin escribirle a nadie, y lo enciendes. Si el cliente
+  contesta antes o alguien del equipo le escribe, no sale nada. Usa la llave de
+  Ajustes → IA y pide confirmar la zona horaria del negocio. Ver [la
+  guía](docs/automatizaciones.md).
+- **Programar uno a mano desde la Bandeja** y marcar a un contacto con «No
+  escribirle». El seguimiento programado se ve arriba del chat y se cancela ahí
+  mismo.
+- **Por el MCP**, Claude puede crear una automatización, probarla y apagarla,
+  pero no encenderla. Por la API v1, encenderla pide una llave con el permiso
+  de enviar. Una encendida no se cambia sin apagarla antes.
+
+### Lo que protege al cliente
+
+- Nunca escribe a quien pidió que no, a un lead ganado o perdido, a un contacto
+  archivado, fuera del horario que elijas ni más de una vez al día a la misma
+  persona.
+- Con la ventana de 24 horas cerrada solo sale una plantilla aprobada. Si no
+  hay, el seguimiento queda en «Necesitan atención».
+- Un envío que quedó en duda no se reintenta, para no escribir dos veces.
+
+## 2.15.0 — 2026-12-21
+
+La interfaz ya habla portugués de Brasil, un programa puede escribirle primero
+a un contacto con una plantilla por la API v1, y las escrituras de Ajustes
+exigen poder configurar. Además, Next.js 16 y Better Auth 1.7. Actualizar es
+redesplegar con la etiqueta `2.15.0`: las migraciones `0035` y `0036` se
+aplican solas al arrancar. Sin variables nuevas.
+
+**Antes de actualizar:** si alguien con rol de miembro (`member`) cambiaba la
+conexión de WhatsApp, la IA o los canales, ahora recibe un 403. Dale el rol de
+administrador en Ajustes → Equipo.
+
+### Nuevo
+
+- **Interfaz en español y portugués de Brasil** (spec 039, #143). El
+  propietario elige el idioma del negocio en Ajustes → Marca y cada quien puede
+  cambiar el de su navegador. Sin elegir nada, todo sigue en español. Moneda,
+  zona horaria, mensajes y el idioma en que contesta el agente no cambian. Una
+  instalación nueva recibe sus etapas iniciales en el idioma elegido. Ver
+  [Idiomas](docs/idiomas.md).
+- **Escribir primero desde un programa** (spec 080, #218). Con `API_V1=on`,
+  `POST /api/v1/templates/send` manda una plantilla aprobada a una conversación
+  o a un contacto, con una llave que tenga el permiso de enviar. Ver
+  [la guía de la API](docs/api-v1.md).
+- **Los mensajes borrados en WhatsApp se ven como eliminados** (#227). Antes la
+  Bandeja seguía enseñando el contenido como si nada.
+- **Instagram con Meta directo: lo que contestas desde la app aparece en la
+  Bandeja** (#230) y el agente te deja esa conversación, igual que con
+  WhatsApp. Un mensaje enviado desde el CRM no se duplica con su eco.
+- **Instagram con Meta directo: el contacto llega con su nombre** (#229), no
+  solo con su identificador.
+
+### Seguridad
+
+- **Las escrituras de Ajustes exigen poder configurar** (#244). Un miembro ya
+  no puede desconectar el número, cambiar la llave de IA ni redirigir el
+  proveedor llamando a la API directamente.
+- **Better Auth 1.7.30** y dependencias al día (#241): corrige una
+  vulnerabilidad crítica y dos altas en producción.
+
+### Corregido
+
+- **El score del Laboratorio dice la verdad** (#226). Un caso que el juez
+  contestaba con otro formato salía de la cuenta e inflaba el resultado; los
+  casos sin respuesta del agente ahora cuentan como cero.
+- **Instagram con Meta directo valida el ID de la cuenta profesional** (#228).
+  Con el ID equivocado la conexión se guardaba y los mensajes no llegaban.
+
+### Interno
+
+- Next.js 15.5 → 16.5 y React Hooks v7 en verde (#238, #239, #240).
+
 ## 2.14.1 — 2026-12-10
 
 Corrección: un número que venía de otra instancia (por ejemplo, de Vocero

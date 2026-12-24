@@ -79,7 +79,7 @@ describe("reset-pruebas: que no se quede fuera una tabla nueva", () => {
     const borradas = [
       "message", "offered_slot", "ia_vuelta", "conversation_note",
       "conversion_event", "ad_attribution", "booking", "lead", "lead_stage_event",
-      "message_reaction",
+      "message_reaction", "scheduled_followup",
     ];
     // Se quedan a propósito: el hilo mismo, el turno en curso, el chat fijado
     // (preferencia del equipo) y los casos del Laboratorio (nunca son reales).
