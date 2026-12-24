@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import Link from "next/link";
 import { Check, GraduationCap, RefreshCw, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -15,6 +15,7 @@ import {
   type AprendeDto,
   type SugerenciaDto,
 } from "@/lib/aprende-traspasos";
+import { useCargar } from "@/components/use-cargar";
 
 /**
  * Módulo de la agencia (Treviño AI) — «El agente aprende de sus traspasos»,
@@ -36,9 +37,7 @@ export function AprendeCard({ onAprobada }: { onAprobada: () => void }) {
     setDatos((await res.json()) as Datos);
   }, []);
 
-  useEffect(() => {
-    void cargar();
-  }, [cargar]);
+  useCargar(cargar);
 
   if (!datos) return null;
   const editable = datos.puedeEditar;

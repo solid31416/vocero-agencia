@@ -9,6 +9,7 @@ export async function register(): Promise<void> {
       checkMediaDir,
       cleanupOrphanRuns,
       encryptLegacySecrets,
+      resumeAutomatizaciones,
       resumeDispatch,
       resumeWebhooks,
     } = await import("./instrumentation-node");
@@ -17,6 +18,7 @@ export async function register(): Promise<void> {
     await encryptLegacySecrets();
     resumeDispatch();
     resumeWebhooks();
+    resumeAutomatizaciones();
     // Módulo de la agencia: recordatorios de cita (RECORDATORIOS_CITAS).
     const { iniciarRecordatorios } = await import("./server/recordatorios/worker");
     iniciarRecordatorios();
@@ -32,5 +34,8 @@ export async function register(): Promise<void> {
     // Módulo de la agencia: «Nadie ha contestado» (ESPERA_HUMANO).
     const { iniciarEsperaHumano } = await import("./server/espera-humano/revisar");
     iniciarEsperaHumano();
+    // Módulo de la agencia: seguimiento automático 3/7/30 días (SEGUIMIENTO_AUTOMATICO).
+    const { iniciarSeguimiento } = await import("./server/seguimiento/worker");
+    iniciarSeguimiento();
   }
 }

@@ -1,9 +1,9 @@
 /**
- * Módulo de la agencia (Treviño AI) — Pausa la IA cuando responde una persona.
+ * Módulos de la agencia (Treviño AI) — cómo se lee una bandera on/off.
  *
- * Bandera de despliegue `PAUSAR_IA_AL_RESPONDER`, apagada por defecto como
- * todo módulo opcional (ADR-001): una instancia que no la pide se porta igual
- * que el Vocero raíz.
+ * En el fork de Domos este archivo también traía `PAUSAR_IA_AL_RESPONDER`;
+ * desde la 2.8/2.11 Vocero ya pausa la IA solo (068/076), así que aquí queda
+ * únicamente el lector que comparten las demás banderas de la agencia.
  *
  * Se lee de `process.env` directo, igual que `agendaEnabled()`: preguntar si
  * una feature existe no puede depender de que TODO el entorno valide.
@@ -13,8 +13,4 @@ const ON_VALUES = new Set(["on", "1", "true", "si", "sí", "yes"]);
 
 export function parsePausaPorHumanoFlag(raw: string | undefined): boolean {
   return ON_VALUES.has((raw ?? "").trim().toLowerCase());
-}
-
-export function pausaPorHumanoEnabled(): boolean {
-  return parsePausaPorHumanoFlag(process.env.PAUSAR_IA_AL_RESPONDER);
 }

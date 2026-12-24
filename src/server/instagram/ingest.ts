@@ -1,9 +1,13 @@
+import { nombrePerfilInstagram } from "@/lib/meta/client";
 import { IG_PREFIX } from "@/server/inbox/identity";
-import { ingestInboundMessage } from "@/server/inbox/ingest";
+import { ingerirPartes } from "@/server/inbox/partes";
+import { splitInbound, type RemoteAttachment } from "@/server/inbox/remote-media";
 import {
   getInstagramCredentialsByAccountRef,
   getInstagramCredentialsByIgUserId,
 } from "@/server/instagram/credentials";
+import { ingerirEcoInstagram } from "@/server/instagram/echo";
+import { leerEcoMeta } from "@/server/instagram/eco-meta";
 import { zernioSentAtSeconds, type ZernioEvent } from "@/server/zernio";
 
 /**
@@ -59,7 +63,10 @@ export async function processZernioEvent(payload: unknown): Promise<void> {
     return;
   }
 
-  const text = evt.message?.text ?? null;
+  const text =
+    typeof evt.message?.text === "string" && evt.message.text.length > 0
+      ? evt.message.text
+      : null;
   // Id de Zernio, no el de la plataforma (el payload trae los dos): es el
   // que se mantiene entre reentregas, que es lo que hay que colapsar.
   const zernioMessageId = evt.message?.id;
@@ -68,27 +75,33 @@ export async function processZernioEvent(payload: unknown): Promise<void> {
     return;
   }
 
-  await ingestInboundMessage({
-    organizationId: creds.organizationId,
-    identity: {
-      identity: `${IG_PREFIX}${igsid}`,
-      channel: "instagram",
-      phone: null,
-      waUserId: null,
-      profileName:
-        evt.message?.sender?.name ??
-        (evt.message?.sender?.username
-          ? `@${evt.message.sender.username}`
-          : null),
+  // 074: un mensaje por texto y uno por adjunto (todos, no solo el primero),
+  // cada adjunto copiado a MEDIA_DIR al llegar.
+  const partes = splitInbound(text, evt.message?.attachments, "zernio");
+  if (partes.length === 0) return; // ni texto ni adjuntos: nada que guardar
+
+  await ingerirPartes(
+    {
+      organizationId: creds.organizationId,
+      identity: {
+        identity: `${IG_PREFIX}${igsid}`,
+        channel: "instagram",
+        phone: null,
+        waUserId: null,
+        profileName:
+          evt.message?.sender?.name ??
+          (evt.message?.sender?.username
+            ? `@${evt.message.sender.username}`
+            : null),
+      },
+      timestamp: zernioSentAtSeconds(evt.message?.sentAt),
+      threadRef: evt.message?.conversationId ?? null,
     },
     // Prefijado para que no colisione jamas con un id de WhatsApp en el
     // indice unico de mensajes.
-    waMessageId: `ig_${zernioMessageId}`,
-    type: "text",
-    text,
-    timestamp: zernioSentAtSeconds(evt.message?.sentAt),
-    threadRef: evt.message?.conversationId ?? null,
-  });
+    `ig_${zernioMessageId}`,
+    partes
+  );
 }
 
 type MetaIgPayload = {
@@ -104,16 +117,40 @@ type MetaIgPayload = {
         mid?: string;
         text?: string;
         is_echo?: boolean;
+        /** 074: fotos, videos, audios, publicaciones compartidas… */
+        attachments?: RemoteAttachment[];
+        /** 074: Meta avisa que llegó algo que no sabe entregar por la API. */
+        is_unsupported?: boolean;
       };
     }>;
   }>;
 };
 
+const MAX_CONSULTAS_POR_ENTREGA = 4;
+const MAX_IDENTIDADES_EN_ESPERA = 512;
+const ESPERA_ENTRE_CONSULTAS_MS = 5 * 60 * 1000;
+const proximaConsulta = new Map<string, number>();
+
+function reservarConsulta(cuenta: string, igsid: string): boolean {
+  const clave = `${cuenta}:${igsid}`;
+  const ahora = Date.now();
+  if ((proximaConsulta.get(clave) ?? 0) > ahora) return false;
+  proximaConsulta.delete(clave);
+  if (proximaConsulta.size >= MAX_IDENTIDADES_EN_ESPERA) {
+    const primera = proximaConsulta.keys().next().value;
+    if (primera !== undefined) proximaConsulta.delete(primera);
+  }
+  proximaConsulta.set(clave, ahora + ESPERA_ENTRE_CONSULTAS_MS);
+  return true;
+}
+
 export async function processMetaInstagramPayload(
-  payload: unknown
+  payload: unknown,
+  { firmaVerificada = false }: { firmaVerificada?: boolean } = {}
 ): Promise<void> {
   const body = payload as MetaIgPayload;
   if (body.object !== "instagram") return;
+  let consultasDisponibles = MAX_CONSULTAS_POR_ENTREGA;
 
   for (const entry of body.entry ?? []) {
     const igUserId = entry.id;
@@ -138,34 +175,58 @@ export async function processMetaInstagramPayload(
     }
 
     for (const m of entry.messaging ?? []) {
-      // Los echos son mensajes que el dueno mando desde la app de Instagram.
-      // Fuera del alcance del 014: se ignoran sin ruido.
-      if (m.message?.is_echo) continue;
+      const mid = m.message?.mid;
+      if (typeof mid !== "string" || !mid) continue;
+
+      // 074: ya no solo texto. Un mensaje por texto y uno por adjunto, y lo
+      // que Meta no entrega (`is_unsupported`) se guarda con su aviso.
+      const text =
+        typeof m.message?.text === "string" && m.message.text.length > 0
+          ? m.message.text
+          : null;
+      const partes = splitInbound(
+        text,
+        m.message?.attachments,
+        "meta",
+        m.message?.is_unsupported === true
+      );
+      if (partes.length === 0) continue;
+
+      if (m.message?.is_echo) {
+        const eco = firmaVerificada ? leerEcoMeta(m, igUserId, entry.time) : null;
+        if (eco) await ingerirEcoInstagram({ organizationId: creds.organizationId, ...eco, mid, partes });
+        continue;
+      }
 
       const igsid = m.sender?.id;
-      const mid = m.message?.mid;
-      if (!igsid || !mid) continue;
-      if (typeof m.message?.text !== "string") continue; // solo texto (014)
+      if (!igsid) continue;
+      // Solo una entrega guardada tras comprobar su HMAC habilita la consulta.
+      const consultarPerfil = firmaVerificada && creds.status === "connected" &&
+        /^\d{1,32}$/.test(igsid) && igsid !== igUserId && m.recipient?.id === igUserId;
 
-      await ingestInboundMessage({
-        organizationId: creds.organizationId,
-        identity: {
-          identity: `${IG_PREFIX}${igsid}`,
-          channel: "instagram",
-          phone: null,
-          waUserId: null,
-          // Meta no manda nombre ni usuario en el webhook: queda el respaldo
-          // hasta que alguien edite el contacto.
-          profileName: null,
+      await ingerirPartes(
+        {
+          organizationId: creds.organizationId,
+          identity: {
+            identity: `${IG_PREFIX}${igsid}`,
+            channel: "instagram",
+            phone: null,
+            waUserId: null,
+            profileName: null,
+            cargarPerfilInstagram: consultarPerfil ? async () => {
+              if (consultasDisponibles === 0 || !reservarConsulta(`${creds.organizationId}:${igUserId}`, igsid)) return null;
+              consultasDisponibles -= 1;
+              return nombrePerfilInstagram(igsid, creds.token);
+            } : undefined,
+          },
+          timestamp: String(
+            m.timestamp ? Math.floor(m.timestamp / 1000) : Math.floor(Date.now() / 1000)
+          ),
+          threadRef: null,
         },
-        waMessageId: `ig_${mid}`,
-        type: "text",
-        text: m.message.text,
-        timestamp: String(
-          m.timestamp ? Math.floor(m.timestamp / 1000) : Math.floor(Date.now() / 1000)
-        ),
-        threadRef: null,
-      });
+        `ig_${mid}`,
+        partes
+      );
     }
   }
 }

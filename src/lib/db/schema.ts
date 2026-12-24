@@ -108,6 +108,8 @@ export const invitation = pgTable("invitation", {
   inviterId: text("inviter_id")
     .notNull()
     .references(() => user.id, { onDelete: "cascade" }),
+  // better-auth 1.7 lo exige en el plugin organization (las filas viejas toman now()).
+  createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
 /* ============================================================
@@ -149,14 +151,16 @@ export const contact = pgTable(
      * Quién puso este nombre.
      *
      * `perfil` = lo trajo WhatsApp y puede seguir actualizandose solo;
-     * `manual` = lo escribio una persona en el CRM y NADIE lo pisa.
+     * `manual` = lo escribio una persona en el CRM y NADIE lo pisa;
+     * `agente` = lo dijo el cliente y lo guardo el agente (modulo de la
+     * agencia NOMBRE_REAL): el perfil ya no lo pisa, una persona si.
      *
      * Existe porque las dos cosas se necesitan a la vez: un contacto que
      * cambia su nombre de WhatsApp tiene que reflejarse (#51), y el operador
      * que renombro a alguien como "Juan - obra Polanco" no puede perder ese
      * trabajo con el siguiente mensaje.
      */
-    nameSource: text("name_source", { enum: ["perfil", "manual"] })
+    nameSource: text("name_source", { enum: ["perfil", "manual", "agente"] })
       .notNull()
       .default("perfil"),
     notes: text("notes"),
@@ -188,6 +192,9 @@ export const contact = pgTable(
      * (`getOrCreateConversation`); después manda el interruptor de la Bandeja.
      */
     aiPaused: boolean("ai_paused").notNull().default(false),
+    /** 085 — «No escribirle»: ninguna automatización le manda seguimientos. */
+    followupOptOut: boolean("followup_opt_out").notNull().default(false),
+    followupOptOutAt: timestamp("followup_opt_out_at"),
     archivedAt: timestamp("archived_at"),
     createdAt: timestamp("created_at").notNull().defaultNow(),
     updatedAt: timestamp("updated_at").notNull().defaultNow(),
@@ -376,7 +383,8 @@ export const conversation = pgTable(
     aiEnabled: boolean("ai_enabled").notNull().default(true),
     handoffAt: timestamp("handoff_at"),
     handoffReason: text("handoff_reason", {
-      // 008: manual_reply = el dueño respondió desde la app del teléfono.
+      // 008: manual_reply = una persona del negocio respondió (068: desde el
+      // teléfono o desde la Bandeja).
       // hostilidad = el lead se puso agresivo y el agente se retiró.
       enum: [
         "cliente",
@@ -385,11 +393,34 @@ export const conversation = pgTable(
         "ventana",
         "hostilidad",
         "manual_reply",
+        // 075: el turno quedó sin contestar aunque se relanzó dos veces.
+        "sin_respuesta",
       ],
     }),
     lastInboundAt: timestamp("last_inbound_at"),
     lastMessageAt: timestamp("last_message_at"),
     unreadCount: integer("unread_count").notNull().default(0),
+    /**
+     * 076 — Fin de una pausa manual de la IA con duración («1 hora», «hasta
+     * mañana»). NULL con la IA apagada = pausa indefinida. Al vencer no pasa
+     * nada solo: la IA vuelve cuando el cliente escribe (`reactivacion.ts`).
+     */
+    aiPausedUntil: timestamp("ai_paused_until"),
+    /**
+     * 085 — Cuándo apagó la IA una persona con el interruptor. Distingue esa
+     * pausa del traspaso, que también apaga la IA: encima de una pausa a mano
+     * ninguna automatización escribe.
+     */
+    aiPausedByHandAt: timestamp("ai_paused_by_hand_at"),
+    /**
+     * 076 — La última vez que una PERSONA del equipo le escribió al cliente,
+     * por cualquier camino: la Bandeja (texto, adjunto, plantilla, reenvío,
+     * también por la API v1) o el eco del teléfono en coexistencia. Lo
+     * automático (la IA, los recordatorios, lo que registra una integración)
+     * no cuenta. Es lo que mide «el equipo lleva N horas sin escribir»: el
+     * origen del mensaje no basta, porque un recordatorio sale como operador.
+     */
+    lastTeamOutAt: timestamp("last_team_out_at"),
     createdAt: timestamp("created_at").notNull().defaultNow(),
     updatedAt: timestamp("updated_at").notNull().defaultNow(),
   },
@@ -400,6 +431,35 @@ export const conversation = pgTable(
       .where(sql`${t.isTest} = false`),
     index("conversation_org_last_idx").on(t.organizationId, t.lastMessageAt),
   ]
+);
+
+/**
+ * 076 — Cada vez que la IA volvió SOLA a una conversación en pausa.
+ *
+ * El hilo lo pinta («La IA volvió a atender (24 h sin respuesta del equipo)»)
+ * junto con la pausa que terminó: al volver, `handoff_at` se borra y sin esta
+ * fila el hilo ya no diría que hubo una persona. Solo ids, horas y motivos.
+ */
+export const iaVuelta = pgTable(
+  "ia_vuelta",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    conversationId: text("conversation_id")
+      .notNull()
+      .references(() => conversation.id, { onDelete: "cascade" }),
+    /** sin_equipo = pasaron N horas sin que el equipo escribiera; pausa_vencida = terminó la pausa con fecha. */
+    motivo: text("motivo", { enum: ["sin_equipo", "pausa_vencida"] }).notNull(),
+    /** Las N horas del ajuste cuando volvió por `sin_equipo`. */
+    horas: integer("horas"),
+    /** El traspaso que terminó (`handoff_at`/`handoff_reason`), si había uno. */
+    pausadaDesde: timestamp("pausada_desde"),
+    motivoPausa: text("motivo_pausa"),
+    occurredAt: timestamp("occurred_at").notNull().defaultNow(),
+  },
+  (t) => [index("ia_vuelta_org_conv_idx").on(t.organizationId, t.conversationId, t.occurredAt)]
 );
 
 export const message = pgTable(
@@ -443,6 +503,20 @@ export const message = pgTable(
      * puede no estar en el CRM; se resuelve al leer (`inbox/quotes.ts`).
      */
     replyToWaMessageId: text("reply_to_wa_message_id"),
+    /**
+     * 074 — Hora (según Meta) de la última edición; NULL = nunca se editó.
+     * Hoy solo las manda WhatsApp en coexistencia (`type: "edit"`).
+     */
+    editedAt: timestamp("edited_at"),
+    /** 074 — El texto (o pie) con el que llegó, antes de la primera edición. */
+    originalText: text("original_text"),
+    /**
+     * #196 — Hora (según Meta) en que quien lo mandó lo borró en WhatsApp;
+     * NULL = no se borró. El renglón se queda: la bandeja oculta el
+     * contenido, como WhatsApp, y el equipo puede abrir el original. Hoy solo
+     * lo manda WhatsApp en coexistencia (`type: "revoke"`).
+     */
+    deletedAt: timestamp("deleted_at"),
     waTimestamp: timestamp("wa_timestamp"),
     createdAt: timestamp("created_at").notNull().defaultNow(),
   },
@@ -512,6 +586,12 @@ export const metaCredentials = pgTable(
       .notNull()
       .references(() => organization.id, { onDelete: "cascade" }),
     wabaId: text("waba_id").notNull(),
+    /**
+     * 065 — La Cuenta de mensajes del split de 2026: donde viven las
+     * plantillas y el método de pago. `waba_id` sigue siendo la Cuenta de
+     * WhatsApp (la del número). Nula = instancia de una sola ID, como antes.
+     */
+    messagingAccountId: text("messaging_account_id"),
     phoneNumberId: text("phone_number_id").notNull(),
     displayPhoneNumber: text("display_phone_number"),
     verifiedName: text("verified_name"),
@@ -521,6 +601,12 @@ export const metaCredentials = pgTable(
     status: text("status", { enum: ["connected", "reconnect_required"] })
       .notNull()
       .default("connected"),
+    /**
+     * 082 — El número vive también en la app WhatsApp Business del teléfono
+     * (coexistencia): se conectó con esa variante del Embedded Signup. Nadie
+     * debe registrarlo por Cloud API: lo sacaría de la app.
+     */
+    coexistence: boolean("coexistence").notNull().default(false),
     createdAt: timestamp("created_at").notNull().defaultNow(),
     updatedAt: timestamp("updated_at").notNull().defaultNow(),
   },
@@ -688,13 +774,35 @@ export const agentProfile = pgTable(
     instructions: text("instructions"),
     escalationRules: text("escalation_rules"),
     greeting: text("greeting"),
+    /**
+     * 076 — Tras cuántas horas sin que el equipo escriba la IA vuelve sola a
+     * una conversación en pausa, cuando el cliente escribe. NULL = nunca.
+     * Sin default en la base a propósito: la instalación que actualiza queda
+     * en «nunca»; un perfil nuevo nace con 24 (`HORAS_REACTIVACION_NUEVAS`).
+     */
+    reactivateAfterHours: integer("reactivate_after_hours"),
     /** 034 — El rol del agente (`src/lib/agent-roles.ts`). */
     role: text("role").notNull().default("calificador"),
+    /**
+     * 067 — El sector del negocio (`src/lib/agent-sectores.ts`): activa en el
+     * cerebro las reglas de cumplimiento del rubro. `null` = General.
+     */
+    sector: text("sector"),
     /**
      * 034 — Las herramientas encendidas, por clave del catálogo. `null` =
      * todas: lo que tiene una instalación que actualiza.
      */
     tools: jsonb("tools").$type<string[]>(),
+    /**
+     * 085 — La política de los seguimientos automáticos del negocio: de qué
+     * minuto a qué minuto del día, qué días (1 = lunes … 7 = domingo) y cuántos por
+     * contacto. Vale para todas las automatizaciones.
+     */
+    followupHoursStart: integer("followup_hours_start").notNull().default(540),
+    followupHoursEnd: integer("followup_hours_end").notNull().default(1200),
+    followupDays: integer("followup_days").array().notNull().default(sql`'{1,2,3,4,5,6}'::integer[]`),
+    followupMaxPerDay: integer("followup_max_per_day").notNull().default(1),
+    followupMaxPerWeek: integer("followup_max_per_week").notNull().default(2),
     createdAt: timestamp("created_at").notNull().defaultNow(),
     updatedAt: timestamp("updated_at").notNull().defaultNow(),
   },
@@ -1192,6 +1300,43 @@ export const aiCredentials = pgTable(
 );
 
 /* ============================================================
+ * 081 — La app de Meta de «Conectar con Meta» (Ajustes → WhatsApp)
+ * ============================================================ */
+
+/**
+ * La app de Meta con la que ESTA organización hace el Embedded Signup. Una
+ * fila por organización. App ID y Configuration ID en claro (viajan al
+ * navegador para `FB.init`/`FB.login`); el App Secret cifrado y hacia fuera
+ * solo `secret_last4`.
+ *
+ * Sin fila, `META_APP_ID` + `META_EMBEDDED_CONFIG_ID` + `META_APP_SECRET`
+ * del entorno son el respaldo; con fila, la fila manda. El secreto de aquí
+ * SOLO canjea el `code`: la firma de los webhooks sigue con el del entorno.
+ */
+export const metaAppSettings = pgTable(
+  "meta_app_settings",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    appId: text("app_id").notNull(),
+    configId: text("config_id").notNull(),
+    secretCipher: text("secret_cipher").notNull(),
+    secretIv: text("secret_iv").notNull(),
+    secretTag: text("secret_tag").notNull(),
+    secretLast4: text("secret_last4").notNull(),
+    /** El nombre que dio Meta al verificar; null si no se pudo leer. */
+    appName: text("app_name"),
+    /** Cuándo Meta reconoció App ID + secreto; null = guardada sin verificar. */
+    verifiedAt: timestamp("verified_at"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("meta_app_settings_org_uq").on(t.organizationId)]
+);
+
+/* ============================================================
  * 021 — Despacho al cerebro
  * ============================================================ */
 
@@ -1248,6 +1393,18 @@ export const dispatch = pgTable(
      * anteriores a esta columna, que se comportan como antes.
      */
     messageIds: jsonb("message_ids").$type<string[]>(),
+    /**
+     * 075 — Qué vuelta de la red de seguridad es este despacho: 0 si lo
+     * provocó el cliente, 1 o 2 si lo volvió a mandar la red porque el
+     * anterior quedó sin contestar. Viaja al cerebro como `relaunch`.
+     */
+    relaunchCount: integer("relaunch_count").notNull().default(0),
+    /**
+     * 075 — Cuándo la red de seguridad revisó este despacho entregado. Se
+     * escribe UNA vez, con un UPDATE condicionado a que siga vacío: así dos
+     * barridos (o dos procesos) no lo relanzan dos veces.
+     */
+    safetyNetAt: timestamp("safety_net_at"),
     /** Motivo del último fallo. Nunca el cuerpo firmado ni la llave. */
     lastError: text("last_error"),
     createdAt: timestamp("created_at").notNull().defaultNow(),
@@ -1277,6 +1434,13 @@ export const dispatch = pgTable(
     ),
     // La consulta del worker: pendientes cuya ventana ya venció.
     index("dispatch_status_notbefore_idx").on(t.status, t.notBefore),
+    /**
+     * 075 — La consulta de la red de seguridad: entregados que todavía no
+     * revisó, por hora de entrega. Parcial: el histórico ya revisado no pesa.
+     */
+    index("dispatch_red_seguridad_idx")
+      .on(t.updatedAt)
+      .where(sql`${t.status} = 'entregado' and ${t.safetyNetAt} is null`),
   ]
 );
 
@@ -1303,7 +1467,7 @@ export const webhookEvent = pgTable(
       .references(() => organization.id, { onDelete: "cascade" }),
     /** Quién lo procesa: el adaptador del canal y la fuente. */
     fuente: text("fuente", {
-      enum: ["whatsapp", "meta_instagram", "meta_messenger", "zernio"],
+      enum: ["whatsapp", "meta_instagram", "meta_instagram_firmado", "meta_messenger", "zernio"],
     }).notNull(),
     payload: jsonb("payload").notNull(),
     /** SHA-256 del cuerpo crudo: la misma entrega dos veces es una fila. */
@@ -1393,5 +1557,317 @@ export const conversationNote = pgTable(
   },
   (t) => [
     index("conversation_note_conv_idx").on(t.organizationId, t.conversationId, t.createdAt),
+  ]
+);
+
+/**
+ * 069 — Llaves de la API pública v1 (`/api/v1/*`), detrás de la bandera `API_V1`.
+ *
+ * Cada llave es de UNA organización: la organización de cada petición sale de
+ * la llave, nunca del Host ni del cuerpo. Solo se guarda el sha256 de la llave
+ * completa; el valor se enseña una sola vez, al crearla. Para reconocerla en
+ * la lista quedan el prefijo visible y los últimos 4.
+ *
+ * La llave actúa con los permisos de quien la creó, recortados a sus
+ * `scopes`: si esa persona pierde el acceso a la organización, la llave deja
+ * de servir sin que nadie tenga que acordarse de revocarla.
+ */
+export const apiKey = pgTable(
+  "api_key",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    /** `vk_` + los primeros caracteres: lo único que se reconoce a simple vista. */
+    prefix: text("prefix").notNull(),
+    last4: text("last4").notNull(),
+    /** sha256 hex de la llave completa. */
+    hash: text("hash").notNull(),
+    /** `read` · `operate` · `send` · `configure` (mandar mensajes y configurar van aparte de operar). */
+    scopes: text("scopes").array().notNull(),
+    createdByUserId: text("created_by_user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    lastUsedAt: timestamp("last_used_at"),
+    requestCount: integer("request_count").notNull().default(0),
+    revokedAt: timestamp("revoked_at"),
+  },
+  (t) => [
+    uniqueIndex("api_key_hash_uq").on(t.hash),
+    index("api_key_org_idx").on(t.organizationId),
+  ]
+);
+
+/**
+ * Fase 3 — OAuth para el MCP (claude.ai, ChatGPT, Claude Code sin llave).
+ *
+ * El servidor de autorización vive en el subdominio de CADA negocio: un
+ * cliente registrado en `a.vocerocrm.com` es de A y no sirve en B, y todo lo
+ * que emite queda atado a esa organización. Es otra forma de presentarse ante
+ * la misma puerta de `/api/v1`: el token actúa como la persona que lo
+ * concedió, recortado a sus permisos, igual que una llave.
+ */
+
+/** Un cliente registrado por registro dinámico (RFC 7591). Siempre público: sin secreto, con PKCE. */
+export const oauthClient = pgTable(
+  "oauth_client",
+  {
+    /** El `client_id` que ve el cliente. */
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    /** `client_name` tal como lo mandó el cliente: no es de fiar, se enseña junto al host de regreso. */
+    name: text("name").notNull(),
+    redirectUris: text("redirect_uris").array().notNull(),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => [index("oauth_client_org_idx").on(t.organizationId)]
+);
+
+/**
+ * Una app conectada: lo que una persona le concedió a un cliente. Es lo que
+ * se ve (y se revoca) en Ajustes → API. Revocarla mata todos sus tokens.
+ */
+export const oauthGrant = pgTable(
+  "oauth_grant",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    clientId: text("client_id")
+      .notNull()
+      .references(() => oauthClient.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    /** `read` · `operate` · `configure`. */
+    scopes: text("scopes").array().notNull(),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    lastUsedAt: timestamp("last_used_at"),
+    requestCount: integer("request_count").notNull().default(0),
+    revokedAt: timestamp("revoked_at"),
+  },
+  (t) => [
+    index("oauth_grant_org_idx").on(t.organizationId),
+    index("oauth_grant_client_user_idx").on(t.clientId, t.userId),
+  ]
+);
+
+/**
+ * Códigos de autorización, tokens de acceso y de refresco. Como las llaves,
+ * solo se guarda el sha256: el valor sale una vez, en la respuesta.
+ */
+export const oauthToken = pgTable(
+  "oauth_token",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    grantId: text("grant_id")
+      .notNull()
+      .references(() => oauthGrant.id, { onDelete: "cascade" }),
+    /** `code` · `access` · `refresh`. */
+    kind: text("kind").notNull(),
+    hash: text("hash").notNull(),
+    scopes: text("scopes").array().notNull(),
+    /** Solo en `code`: PKCE (S256) y el redirect_uri exacto que se usó. */
+    codeChallenge: text("code_challenge"),
+    redirectUri: text("redirect_uri"),
+    expiresAt: timestamp("expires_at").notNull(),
+    /** Un código o un refresh se usan UNA vez; reusarlos delata un robo. */
+    usedAt: timestamp("used_at"),
+    revokedAt: timestamp("revoked_at"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("oauth_token_hash_uq").on(t.hash),
+    index("oauth_token_grant_idx").on(t.grantId),
+  ]
+);
+
+/**
+ * 070 — Chats fijados arriba de la Bandeja, de CADA usuario: lo que fija una
+ * persona del equipo no cambia la Bandeja de las demás. Máximo 3 por usuario
+ * (lo impone `src/server/inbox/pins.ts`). Se borra con la conversación y con
+ * el usuario.
+ */
+export const conversationPin = pgTable(
+  "conversation_pin",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    conversationId: text("conversation_id")
+      .notNull()
+      .references(() => conversation.id, { onDelete: "cascade" }),
+    pinnedAt: timestamp("pinned_at").notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("conversation_pin_user_conv_uq").on(t.userId, t.conversationId),
+    index("conversation_pin_org_user_idx").on(t.organizationId, t.userId),
+  ]
+);
+
+/**
+ * 072 — Reacciones a un mensaje (👍 ❤️ …), del cliente o del equipo.
+ *
+ * Una por actor y mensaje: WhatsApp, Instagram y Messenger guardan UNA sola
+ * reacción del negocio por mensaje, así que el equipo es un solo actor
+ * (`user_id` dice quién la puso). Quitar la reacción borra la fila.
+ */
+export const messageReaction = pgTable(
+  "message_reaction",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    conversationId: text("conversation_id")
+      .notNull()
+      .references(() => conversation.id, { onDelete: "cascade" }),
+    messageId: text("message_id")
+      .notNull()
+      .references(() => message.id, { onDelete: "cascade" }),
+    actor: text("actor", { enum: ["cliente", "equipo"] }).notNull(),
+    /** Quién del equipo la puso; null en las del cliente. */
+    userId: text("user_id").references(() => user.id, { onDelete: "set null" }),
+    emoji: text("emoji").notNull(),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("message_reaction_message_actor_uq").on(t.messageId, t.actor),
+    index("message_reaction_conv_idx").on(t.organizationId, t.conversationId),
+  ]
+);
+
+/**
+ * 085 — Una automatización: cuándo mirar una conversación (el disparador), qué
+ * busca la IA al leerla (objetivo e instrucciones) y con qué se le escribe al
+ * cliente si la ventana está cerrada (plantilla). Nace apagada.
+ */
+export const automation = pgTable(
+  "automation",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    trigger: text("trigger", { enum: ["silencio", "cita", "etapa", "manual"] }).notNull(),
+    triggerParams: jsonb("trigger_params").$type<Record<string, unknown>>().notNull().default({}),
+    objective: text("objective"),
+    instructions: text("instructions"),
+    timing: text("timing", { enum: ["fijo", "ia"] }).notNull().default("ia"),
+    maxDaysAhead: integer("max_days_ahead").notNull().default(14),
+    templateId: text("template_id").references(() => template.id, { onDelete: "set null" }),
+    templateVars: jsonb("template_vars")
+      .$type<{ var: string; fallback?: string | null; value?: string | null }[]>()
+      .notNull()
+      .default([]),
+    fallbackText: text("fallback_text"),
+    /**
+     * null: nunca en una conversación en manos de una persona. N (2–23):
+     * también en una traspasada si el equipo lleva N horas sin escribir.
+     */
+    conTraspasoHoras: integer("con_traspaso_horas"),
+    enabled: boolean("enabled").notNull().default(false),
+    enabledAt: timestamp("enabled_at"),
+    enabledBy: text("enabled_by"),
+    origin: text("origin", { enum: ["propia", "fabrica"] }).notNull().default("propia"),
+    createdBy: text("created_by"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("automation_org_name_uq").on(t.organizationId, t.name),
+    index("automation_org_enabled_idx").on(t.organizationId, t.enabled),
+    check(
+      "automation_con_traspaso_horas_ck",
+      sql`${t.conTraspasoHoras} is null or ${t.conTraspasoHoras} between 2 and 23`
+    ),
+  ]
+);
+
+/**
+ * 085 — Un juicio o un seguimiento programado, con todo lo que le pasó. Los
+ * estados solo avanzan. Dos índices únicos hacen de candado: un evento se
+ * juzga una sola vez, y una conversación tiene a lo más UNA cosa programada o
+ * enviándose.
+ */
+export const scheduledFollowup = pgTable(
+  "scheduled_followup",
+  {
+    id: text("id").primaryKey(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    automationId: text("automation_id")
+      .notNull()
+      .references(() => automation.id, { onDelete: "cascade" }),
+    conversationId: text("conversation_id")
+      .notNull()
+      .references(() => conversation.id, { onDelete: "cascade" }),
+    contactId: text("contact_id")
+      .notNull()
+      .references(() => contact.id, { onDelete: "cascade" }),
+    eventKey: text("event_key").notNull(),
+    status: text("status", {
+      enum: [
+        "juzgando",
+        "descartado",
+        "omitido",
+        "programado",
+        "enviando",
+        "enviado",
+        "fallido",
+        "incierto",
+        "cancelado",
+        "atencion",
+      ],
+    })
+      .notNull()
+      .default("juzgando"),
+    dueAt: timestamp("due_at"),
+    /** El último mensaje del cliente que se leyó al decidir: si llega otro, no sale. */
+    seenInboundAt: timestamp("seen_inbound_at"),
+    reason: text("reason"),
+    signal: text("signal"),
+    signalKind: text("signal_kind"),
+    product: text("product"),
+    plannedText: text("planned_text"),
+    statusReason: text("status_reason"),
+    sentVia: text("sent_via", { enum: ["ia", "respaldo", "plantilla"] }),
+    messageId: text("message_id").references(() => message.id, { onDelete: "set null" }),
+    lastError: text("last_error"),
+    attemptId: text("attempt_id"),
+    judgeTokensIn: integer("judge_tokens_in"),
+    judgeTokensOut: integer("judge_tokens_out"),
+    draftTokensIn: integer("draft_tokens_in"),
+    draftTokensOut: integer("draft_tokens_out"),
+    createdBy: text("created_by").notNull().default("motor"),
+    cancelledBy: text("cancelled_by"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+    sentAt: timestamp("sent_at"),
+  },
+  (t) => [
+    uniqueIndex("scheduled_followup_org_event_uq").on(t.organizationId, t.eventKey),
+    uniqueIndex("scheduled_followup_conversation_activo_uq")
+      .on(t.conversationId)
+      .where(sql`${t.status} in ('programado', 'enviando')`),
+    index("scheduled_followup_status_due_idx").on(t.status, t.dueAt),
+    index("scheduled_followup_contact_sent_idx").on(t.organizationId, t.contactId, t.sentAt),
+    index("scheduled_followup_org_status_due_idx").on(t.organizationId, t.status, t.dueAt),
   ]
 );

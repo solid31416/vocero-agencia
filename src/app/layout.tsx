@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Archivo, IBM_Plex_Mono, IBM_Plex_Sans, Instrument_Serif, Inter, Urbanist } from "next/font/google";
+import localFont from "next/font/local";
 import { accentCssVariables, DEFAULT_BRANDING } from "@/lib/branding";
 import { faviconHref } from "@/lib/favicon";
 import { appIconHref, NAV_INK, shortAppName } from "@/lib/pwa";
@@ -9,57 +9,73 @@ import { aparienciaActual } from "@/server/apariencia";
 import { getBranding } from "@/server/branding";
 import { enabledChannels } from "@/server/channels/enabled";
 import { productName } from "@/lib/channels";
+import { systemText } from "@/lib/i18n";
+import { getI18n } from "@/server/i18n";
+import { I18nProvider } from "@/components/i18n-provider";
 import "./globals.css";
 
-// Las voces de la marca. next/font las descarga en BUILD y las sirve
-// self-hosted (sin CDN en runtime: soberanía). 061 — La interfaz va en
-// Urbanist (geométrica y ligera, como la referencia del diseño de tarjetas);
-// Archivo, la de vocerocrm.com, queda cargada para elegirla (062).
-// `--font-sans` se arma en globals.css a partir de estas.
-const urbanist = Urbanist({
-  subsets: ["latin"],
+// Las voces de la marca, dentro del repo (`./fonts`, subconjunto latino de
+// Google Fonts, licencia OFL en `fonts/licencias/`). Antes next/font las
+// bajaba de Google en cada BUILD y un hipo de esa red tumbaba el build; así
+// el build no sale a internet y el runtime tampoco (soberanía). 061 — La
+// interfaz va en Urbanist (geométrica y ligera, como la referencia del diseño
+// de tarjetas); Archivo, la de vocerocrm.com, queda cargada para elegirla
+// (062). `--font-sans` se arma en globals.css a partir de estas.
+const urbanist = localFont({
+  src: "./fonts/urbanist-latin-variable.woff2",
+  weight: "100 900",
   variable: "--font-urbanist",
   display: "swap",
 });
-const archivo = Archivo({
-  subsets: ["latin"],
+const archivo = localFont({
+  src: "./fonts/archivo-latin-variable.woff2",
+  weight: "100 900",
   variable: "--font-archivo",
   display: "swap",
 });
 // 062 — Las otras dos letras que se eligen en Ajustes → Apariencia.
-const inter = Inter({
-  subsets: ["latin"],
+const inter = localFont({
+  src: "./fonts/inter-latin-variable.woff2",
+  weight: "100 900",
   variable: "--font-inter",
   display: "swap",
 });
-const plexSans = IBM_Plex_Sans({
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
+const plexSans = localFont({
+  src: "./fonts/ibm-plex-sans-latin-variable.woff2",
+  weight: "400 700",
   variable: "--font-plex-sans",
   display: "swap",
 });
-const instrumentSerif = Instrument_Serif({
-  subsets: ["latin"],
-  weight: "400",
-  style: ["normal", "italic"],
+const instrumentSerif = localFont({
+  src: [
+    { path: "./fonts/instrument-serif-latin-400.woff2", weight: "400", style: "normal" },
+    { path: "./fonts/instrument-serif-latin-400-italic.woff2", weight: "400", style: "italic" },
+  ],
   variable: "--font-serif",
   display: "swap",
+  adjustFontFallback: "Times New Roman",
 });
-const plexMono = IBM_Plex_Mono({
-  subsets: ["latin"],
-  weight: ["400", "500", "600"],
+const plexMono = localFont({
+  src: [
+    { path: "./fonts/ibm-plex-mono-latin-400.woff2", weight: "400", style: "normal" },
+    { path: "./fonts/ibm-plex-mono-latin-500.woff2", weight: "500", style: "normal" },
+    { path: "./fonts/ibm-plex-mono-latin-600.woff2", weight: "600", style: "normal" },
+  ],
   variable: "--font-mono",
   display: "swap",
+  adjustFontFallback: false,
 });
 
 export const dynamic = "force-dynamic";
 
 export async function generateMetadata(): Promise<Metadata> {
+  const { t: tr } = await getI18n();
+
   const branding = await getBranding().catch(() => DEFAULT_BRANDING);
-  const producto = productName([...enabledChannels()]);
+  const producto = systemText(tr.locale, productName([...enabledChannels()]));
   return {
     title: `${branding.name} — ${producto}`,
-    description: `${producto} con agente de IA y Laboratorio de auto-evaluación`,
+    description: tr("{v0} con agente de IA y Laboratorio de auto-evaluación", {v0: producto}),
     // El `?v=` cambia con la marca: los navegadores guardan el favicon con una
     // insistencia notable y, sin eso, el logo nuevo tarda días en aparecer.
     icons: {
@@ -80,6 +96,7 @@ export default async function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   const branding = await getBranding().catch(() => DEFAULT_BRANDING);
+  const { locale, companyLocale, preference } = await getI18n();
   // 062 · D6 — La apariencia (tema, letra, tamaño y densidad) se resuelve en
   // el servidor: el primer pintado ya la trae, sin parpadeo.
   const { apariencia } = await aparienciaActual().catch(() => ({
@@ -87,7 +104,7 @@ export default async function RootLayout({
   }));
   return (
     <html
-      lang="es"
+      lang={locale}
       className={`${urbanist.variable} ${archivo.variable} ${inter.variable} ${plexSans.variable} ${instrumentSerif.variable} ${plexMono.variable}`}
       // La preferencia siempre es explícita: viaja resuelta en el HTML del
       // servidor, así que no hay divergencia con el cliente ni parpadeo.
@@ -105,7 +122,7 @@ export default async function RootLayout({
         />
       </head>
       <body className="font-sans">
-        {children}
+        <I18nProvider locale={locale} companyLocale={companyLocale} preference={preference}>{children}</I18nProvider>
         <RegistrarServiceWorker />
       </body>
     </html>

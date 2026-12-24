@@ -34,6 +34,15 @@ export class MetaApiError extends Error {
     if (this.status >= 500) return false;
     return this.status === 401 || this.code === 190;
   }
+
+  /** El `error_subcode` de Meta, si vino (ej. 2388339 del split de 2026). */
+  get subcode(): number | null {
+    const sub = (this.details as { error?: { error_subcode?: unknown } } | null)
+      ?.error?.error_subcode;
+    return typeof sub === "number" || typeof sub === "string"
+      ? Number(sub) || null
+      : null;
+  }
 }
 
 export async function graphRequest<T>(
@@ -84,6 +93,50 @@ export async function graphRequest<T>(
     });
   }
   return json as T;
+}
+
+const LIMITE_PERFIL_IG = 4096;
+const ESPERA_PERFIL_IG_MS = 750;
+
+/** Perfil de quien escribió un DM, usando el token de la cuenta que lo recibió. */
+export async function nombrePerfilInstagram(igsid: string, token: string): Promise<string | null> {
+  if (!/^\d{1,32}$/.test(igsid)) return null;
+  const base = process.env.IG_GRAPH_BASE_URL ?? "https://graph.instagram.com";
+  const version = process.env.META_GRAPH_API_VERSION ?? "v25.0";
+  try {
+    const url = new URL(`${base.replace(/\/$/, "")}/${version}/${igsid}`);
+    url.searchParams.set("fields", "name,username");
+    const respuesta = await fetch(url, {
+      headers: { Authorization: `Bearer ${token}` },
+      redirect: "error",
+      signal: AbortSignal.timeout(ESPERA_PERFIL_IG_MS),
+    });
+    if (!respuesta.ok || !respuesta.body || Number(respuesta.headers.get("content-length")) > LIMITE_PERFIL_IG) {
+      await respuesta.body?.cancel();
+      return null;
+    }
+    const lector = respuesta.body.getReader();
+    const bytes = Buffer.alloc(LIMITE_PERFIL_IG);
+    let total = 0;
+    for (;;) {
+      const { done, value } = await lector.read();
+      if (done) break;
+      if (total + value.byteLength > LIMITE_PERFIL_IG) {
+        await lector.cancel();
+        return null;
+      }
+      bytes.set(value, total);
+      total += value.byteLength;
+    }
+    const perfil = JSON.parse(bytes.toString("utf8", 0, total)) as { name?: unknown; username?: unknown } | null;
+    const nombre = typeof perfil?.name === "string" ? perfil.name.trim() : "";
+    if (nombre && nombre.length <= 120 && !/[\p{Cc}\p{Bidi_Control}]/u.test(nombre)) return nombre;
+    const usuario = typeof perfil?.username === "string" ? perfil.username.trim() : "";
+    return /^[\w.]{1,30}$/.test(usuario) ? `@${usuario}` : null;
+  } catch {
+    // Este dato es opcional. No registrar el token, la identidad ni la respuesta de Meta.
+    return null;
+  }
 }
 
 /**

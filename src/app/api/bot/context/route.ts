@@ -9,6 +9,7 @@ import { windowMsFor } from "@/server/channels/capabilities";
 import { citasParaContexto } from "@/server/agenda/context";
 import { anuncioDelContacto } from "@/server/attribution/store";
 import { siguientesDelLead } from "@/server/bot/stage";
+import { bibliotecaParaElAgente } from "@/server/biblioteca/agente";
 
 export const dynamic = "force-dynamic";
 
@@ -123,6 +124,14 @@ export async function GET(req: Request) {
   const nextStages = leadRows[0]
     ? await siguientesDelLead(organizationId, leadRows[0].lead.stageId)
     : [];
+  // Módulo de la agencia: qué giros tienen ejemplo. Si falla, no va: el
+  // agente contesta igual, sin mandar ejemplos.
+  const biblioteca = await bibliotecaParaElAgente(organizationId, conversation.id).catch(
+    (err) => {
+      console.error("[biblioteca] no se pudo leer para el contexto:", err);
+      return null;
+    }
+  );
 
   return Response.json({
     contact: {
@@ -173,5 +182,11 @@ export async function GET(req: Request) {
      * y uno que no lo lee no cambia. Aditivo.
      */
     ...(booking ? { booking } : {}),
+    /**
+     * Módulo de la agencia — los giros con ejemplo para
+     * `POST /api/bot/biblioteca`. FALTA sin la bandera, con la herramienta
+     * apagada o sin ejemplos activos. Aditivo.
+     */
+    ...(biblioteca ? { biblioteca } : {}),
   });
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { CalendarPlus } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { ConversationDto } from "@/lib/types";
@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
+import { useCargar } from "@/components/use-cargar";
 
 /**
  * Módulo de la agencia (Treviño AI) — Agendar desde la bandeja.
@@ -89,29 +90,26 @@ function VentanaAgendar({
   const [elegido, setElegido] = useState<Hueco | null>(null);
   const [nota, setNota] = useState("");
   const [avisar, setAvisar] = useState(conversation.windowOpen);
-  const [mensaje, setMensaje] = useState("");
+  // El texto sigue al horario elegido hasta que la persona lo edita.
+  const [escrito, setMensaje] = useState("");
   const [editado, setEditado] = useState(false);
+  const mensaje =
+    editado || !elegido ? escrito : textoDeConfirmacion(conversation.contact.name, elegido.label);
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  async function cargarHuecos() {
-    setCargando(true);
+  const pedirHuecos = useCallback(async () => {
     const res = await fetch("/api/calendar/availability").catch(() => null);
     const data = (await res?.json().catch(() => null)) as { slots?: Hueco[] } | null;
     setHuecos(res?.ok ? (data?.slots ?? []) : null);
     setCargando(false);
-  }
-
-  useEffect(() => {
-    void cargarHuecos();
   }, []);
+  useCargar(pedirHuecos);
 
-  // El texto sigue al horario elegido hasta que la persona lo edita.
-  useEffect(() => {
-    if (elegido && !editado) {
-      setMensaje(textoDeConfirmacion(conversation.contact.name, elegido.label));
-    }
-  }, [elegido, editado, conversation.contact.name]);
+  async function cargarHuecos() {
+    setCargando(true);
+    await pedirHuecos();
+  }
 
   const porDia = useMemo(() => {
     const grupos = new Map<string, { dayLabel: string; huecos: Hueco[] }>();

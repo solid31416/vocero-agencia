@@ -20,6 +20,11 @@ export const envSchema = z.object({
     }),
   META_WEBHOOK_VERIFY_TOKEN: z.string().min(8),
   META_APP_SECRET: z.string().optional(),
+  // 066: «Conectar con Meta» (Embedded Signup v4) en Ajustes → WhatsApp. Con
+  // las dos y META_APP_SECRET (el de ESA app) aparece el botón; sin ellas,
+  // solo el alta manual. Se leen en server/whatsapp/embedded.ts.
+  META_APP_ID: z.string().optional(),
+  META_EMBEDDED_CONFIG_ID: z.string().optional(),
   META_GRAPH_API_VERSION: z.string().default("v25.0"),
   META_GRAPH_BASE_URL: z.string().url().default("https://graph.facebook.com"),
   OPENROUTER_API_TOKEN: z.string().optional(),
@@ -38,28 +43,21 @@ export const envSchema = z.object({
   // conversacion, no se le reporta nada a Meta y la superficie da 404.
   // Ej.: ATRIBUCION=on
   ATRIBUCION: z.string().optional(),
-  // Módulo de la agencia: pausa la IA de una conversación cuando una persona
-  // le escribe desde la bandeja (texto, adjunto, plantilla o reenvío), para
-  // que el cerebro no conteste encima. Apagado por defecto. Ej.:
-  // PAUSAR_IA_AL_RESPONDER=on
-  PAUSAR_IA_AL_RESPONDER: z.string().optional(),
-  // Módulo de la agencia: el despacho lleva además `ponerseAlDia`, lo que pasó
-  // desde la última respuesta del agente (lo que escribió el equipo y lo que
-  // dijo el cliente con la IA en pausa). Apagado por defecto. Ej.:
-  // PONER_AL_DIA_AL_AGENTE=on
-  PONER_AL_DIA_AL_AGENTE: z.string().optional(),
-  // Módulo de la agencia: al reactivar la IA con la ventana de 24 h abierta, la
-  // bandeja ofrece mandarle al cliente un aviso editable. Apagado por defecto. Ej.:
-  // AVISAR_AL_REACTIVAR_IA=on
-  AVISAR_AL_REACTIVAR_IA: z.string().optional(),
-  // Módulo de la agencia: el Laboratorio usa clientes de prueba del negocio,
-  // escritos por la IA desde el perfil y el conocimiento del agente (editables).
-  // Apagado por defecto. Ej.: LAB_A_LA_MEDIDA=on
-  LAB_A_LA_MEDIDA: z.string().optional(),
+  // 085: seguimientos automatizados. Apagada por defecto: sin ella no arranca
+  // el motor, no hay pantalla y sus rutas responden 404. Ej.: AUTOMATIZACIONES=on
+  AUTOMATIZACIONES: z.string().optional(),
+  // 069: API publica v1 (/api/v1/*), su MCP y el OAuth para conectarlo desde
+  // claude.ai o ChatGPT. Apagada por defecto: sin ella toda esa superficie y
+  // Ajustes -> API responden 404. Ej.: API_V1=on
+  API_V1: z.string().optional(),
   // Módulo de la agencia: recordatorios de cita por WhatsApp (días, horas o
   // minutos antes; los elige el dueño en Ajustes → Agenda). Necesita AGENDA.
   // Apagado por defecto. Ej.: RECORDATORIOS_CITAS=on
   RECORDATORIOS_CITAS: z.string().optional(),
+  // Módulo de la agencia: al reactivar la IA con la ventana de 24 h abierta, la
+  // bandeja ofrece mandarle al cliente un aviso editable. Apagado por defecto. Ej.:
+  // AVISAR_AL_REACTIVAR_IA=on
+  AVISAR_AL_REACTIVAR_IA: z.string().optional(),
   // Módulo de la agencia: contador de mensajes de WhatsApp y costo de Meta
   // (Resultados → Mensajes, franja de aviso y aviso al dueño por WhatsApp).
   // Apagado por defecto. Ej.: CONTADOR_MENSAJES=on
@@ -68,6 +66,16 @@ export const envSchema = z.object({
   // conversación o alguien pausa la IA). Se enciende/apaga en Ajustes → IA.
   // Apagado por defecto. Ej.: RESUMEN_TRASPASO=on
   RESUMEN_TRASPASO: z.string().optional(),
+  // Módulo de la agencia (Domos): el despacho lleva además `ponerseAlDia`, lo
+  // que pasó desde la última respuesta del agente. Ej.: PONER_AL_DIA_AL_AGENTE=on
+  PONER_AL_DIA_AL_AGENTE: z.string().optional(),
+  // Módulo de la agencia: el nombre que da el cliente (o su empresa) pasa a ser
+  // el nombre del contacto en lugar del de su perfil de WhatsApp. Ej.: NOMBRE_REAL=on
+  NOMBRE_REAL: z.string().optional(),
+  // Módulo de la agencia: números (solo dígitos, separados por coma) cuyo
+  // `/reset` borra sus datos del CRM para volver a probar como cliente nuevo.
+  // Deben estar también en TESTER_WA_IDS del cerebro. Vacía = apagado.
+  RESET_BORRA_NUMEROS: z.string().optional(),
   // Módulo de la agencia: el agente aprende de sus traspasos. Cuando una persona
   // atiende una conversación que el agente pasó, la IA propone preguntas y
   // respuestas para el conocimiento; el dueño las aprueba en la pantalla Agente.
@@ -84,6 +92,10 @@ export const envSchema = z.object({
   // por WhatsApp. Se configura en Ajustes → IA. Apagado por defecto.
   // Ej.: ESPERA_HUMANO=on
   ESPERA_HUMANO: z.string().optional(),
+  // Módulo de la agencia: el Laboratorio usa clientes de prueba del negocio,
+  // escritos por la IA desde el perfil y el conocimiento del agente (editables).
+  // Apagado por defecto. Ej.: LAB_A_LA_MEDIDA=on
+  LAB_A_LA_MEDIDA: z.string().optional(),
   // 015: bases de los conectores. Solo se sobreescriben para apuntar a los
   // mocks en el self-test; en producción se usan las reales.
   ZOOM_BASE_URL: z.string().url().default("https://api.zoom.us/v2"),
@@ -95,6 +107,13 @@ export const envSchema = z.object({
   GOOGLE_OAUTH_BASE_URL: z.string().url().default("https://oauth2.googleapis.com"),
   ALLOW_SIGNUP: z.string().optional(),
   AGENT_COALESCE_MS: z.coerce.number().int().min(0).default(6000),
+  // 078: la espera cuando el último mensaje deja la ráfaga abierta («Hola»,
+  // «Ok», el texto del anuncio, una foto). Nunca es menor que la de arriba.
+  AGENT_COALESCE_LARGO_MS: z.coerce.number().int().min(0).default(8000),
+  // 075: cada cuánto la red de seguridad busca turnos entregados al cerebro
+  // que nadie contestó. Intervalo interno, no ajuste del negocio; 0 la apaga
+  // (los guiones locales la conducen a mano por /api/dev/red-de-seguridad).
+  RED_DE_SEGURIDAD_MS: z.coerce.number().int().min(0).default(60_000),
   WA_MOCK_ENABLED: z.string().optional(),
   // API key de un cerebro externo que conduzca la conversación por /api/bot/*.
   // Sin ella, toda esa superficie responde 401.

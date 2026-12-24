@@ -1,6 +1,10 @@
 "use client";
 
+import { useI18n } from "@/components/i18n-provider";
+
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCargar } from "@/components/use-cargar";
+import { useEnCliente, useReloj } from "@/components/use-navegador";
 import { useEvents } from "@/components/use-events";
 import { Switch } from "@/components/ui/switch";
 import {
@@ -55,6 +59,13 @@ const SSE_COALESCE_MS = 250;
 
 type Loaded = { key: string; bookings: Booking[]; truncated: boolean };
 
+/** La última vista usada; si no hay, la que cabe en la pantalla. */
+function vistaGuardada(): CalendarView {
+  const stored = readPref(VIEW_KEY);
+  if (isCalendarView(stored)) return stored;
+  return window.matchMedia("(max-width: 767px)").matches ? "dia" : "semana";
+}
+
 function readPref(key: string): string | null {
   try {
     return window.localStorage.getItem(key);
@@ -86,42 +97,49 @@ export function BookingsClient({
   timezone: string;
   weeklyHours: WeeklyHours;
 }) {
+  const { t: tr } = useI18n();
+
   // La vista se resuelve al montar (URL › última usada › tamaño de pantalla):
   // el servidor no sabe si esto es un celular.
-  const [view, setView] = useState<CalendarView | null>(null);
+  const enCliente = useEnCliente();
+  const inicio = useMemo(
+    () =>
+      enCliente
+        ? {
+            cancelled: readPref(CANCELLED_KEY) === "1",
+            tests: readPref(TESTS_KEY) === "1",
+            view: initialView ?? vistaGuardada(),
+          }
+        : null,
+    [enCliente, initialView]
+  );
+  const [vistaElegida, setView] = useState<CalendarView | null>(null);
+  // Otra vista en la URL manda sobre la que se eligió antes (084: en el render).
+  const [vistaInicialVista, setVistaInicialVista] = useState(initialView);
+  if (initialView !== vistaInicialVista) {
+    setVistaInicialVista(initialView);
+    setView(null);
+  }
+  const view = vistaElegida ?? inicio?.view ?? null;
   const [anchor, setAnchor] = useState(initialDate);
   const [listTo, setListTo] = useState<string | null>(initialListTo);
   const [timezone, setTimezone] = useState(initialTimezone);
   const [weeklyHours, setWeeklyHours] = useState(initialWeeklyHours);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [loadError, setLoadError] = useState(false);
-  const [showCancelled, setShowCancelled] = useState(false);
-  const [showTests, setShowTests] = useState(false);
+  // Cargando = el rango visible aún no llega (derivado) o una recarga en curso.
+  const [recargando, setRecargando] = useState(false);
+  const [fallo, setFallo] = useState<string | null>(null);
+  const [cancelledElegido, setShowCancelled] = useState<boolean | null>(null);
+  const [testsElegido, setShowTests] = useState<boolean | null>(null);
+  const showCancelled = cancelledElegido ?? inicio?.cancelled ?? false;
+  const showTests = testsElegido ?? inicio?.tests ?? false;
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [snapshot, setSnapshot] = useState<Booking | null>(null);
   const [blockDraft, setBlockDraft] = useState<{ day: string; time: string } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [now, setNow] = useState<number | null>(null);
+  // La línea de "ahora" y el resaltado de hoy se mueven solos (cada minuto).
+  const now = useReloj(60_000);
   const seq = useRef(0);
-
-  useEffect(() => {
-    setShowCancelled(readPref(CANCELLED_KEY) === "1");
-    setShowTests(readPref(TESTS_KEY) === "1");
-    const stored = readPref(VIEW_KEY);
-    setView(
-      initialView ??
-        (isCalendarView(stored)
-          ? stored
-          : window.matchMedia("(max-width: 767px)").matches
-            ? "dia"
-            : "semana")
-    );
-    // La línea de "ahora" y el resaltado de hoy se mueven solos.
-    setNow(Date.now());
-    const t = window.setInterval(() => setNow(Date.now()), 60_000);
-    return () => window.clearInterval(t);
-  }, [initialView]);
 
   const range = useMemo(
     () => (view ? visibleRange(view, anchor, listTo) : null),
@@ -129,13 +147,11 @@ export function BookingsClient({
   );
   const days = useMemo(() => (range ? datesOf(range) : []), [range]);
   const rangeKey = range ? keyOf(range) : null;
-  const rangeRef = useRef(rangeKey);
-  rangeRef.current = rangeKey;
 
-  const load = useCallback(async (key: string) => {
+  const load = useCallback(async (key: string, indicador: boolean) => {
     const [from, to] = key.split("|") as [string, string];
     const id = ++seq.current;
-    setLoading(true);
+    if (indicador) setRecargando(true);
     const res = await fetch(`/api/bookings?from=${from}&to=${to}`).catch(() => null);
     const data = res?.ok
       ? ((await res.json().catch(() => null)) as {
@@ -147,32 +163,46 @@ export function BookingsClient({
       : null;
     // Varias navegaciones seguidas: solo se pinta la respuesta del último rango.
     if (id !== seq.current) return;
-    setLoading(false);
+    setRecargando(false);
     if (!data) {
-      setLoadError(true);
+      setFallo(key);
       return;
     }
-    setLoadError(false);
+    setFallo(null);
     setTimezone(data.timezone);
     setWeeklyHours(data.weeklyHours);
     setLoaded({ key, bookings: data.bookings, truncated: Boolean(data.truncated) });
   }, []);
 
+  // Depende del rango: al navegar, el `coalesce` del SSE se rehace y la
+  // recarga pendiente del rango viejo se cancela (la navegación ya carga).
   const reload = useCallback(async () => {
-    if (rangeRef.current) await load(rangeRef.current);
-  }, [load]);
-
-  useEffect(() => {
-    if (rangeKey) void load(rangeKey);
+    if (rangeKey) await load(rangeKey, true);
   }, [rangeKey, load]);
+
+  // Navegar carga el rango nuevo; mientras, `loading` sale de comparar llaves.
+  const cargarRango = useCallback(async () => {
+    if (rangeKey) await load(rangeKey, false);
+  }, [rangeKey, load]);
+  useCargar(cargarRango);
+  const loadError = fallo !== null && fallo === rangeKey;
+  const loading = recargando || (rangeKey !== null && loaded?.key !== rangeKey && !loadError);
 
   // La agenda cambia también cuando agenda la IA. Antes cada evento pedía la
   // lista Y la disponibilidad de toda la ventana; ahora una ráfaga de eventos
   // se paga con UNA consulta del rango visible, y la disponibilidad solo se
   // pide al abrir «Reprogramar».
-  const sse = useMemo(() => coalesce(() => void reload(), SSE_COALESCE_MS), [reload]);
-  useEffect(() => () => sse.cancel(), [sse]);
-  useEvents({ onBookingUpdated: sse.trigger, onReconnect: sse.trigger });
+  // El agrupador se arma en un efecto (no en el render): `load` usa una ref.
+  const sse = useRef<ReturnType<typeof coalesce> | null>(null);
+  useEffect(() => {
+    const c = coalesce(() => void reload(), SSE_COALESCE_MS);
+    sse.current = c;
+    return () => c.cancel();
+  }, [reload]);
+  useEvents({
+    onBookingUpdated: () => sse.current?.trigger(),
+    onReconnect: () => sse.current?.trigger(),
+  });
 
   // La URL dice lo que se está viendo: recargar o compartir abre ahí mismo.
   useEffect(() => {
@@ -261,7 +291,7 @@ export function BookingsClient({
     const clamped = clampListTo(from, to);
     setNotice(
       daysBetween(from, to) > MAX_RANGE_DAYS - 1
-        ? `La lista abarca hasta ${MAX_RANGE_DAYS} días: se muestra del ${spanLabel({ from, to: clamped })}.`
+        ? tr("La lista abarca hasta {v0} días: se muestra del {v1}.", {v0: MAX_RANGE_DAYS, v1: spanLabel({ from, to: clamped }, tr.locale)})
         : null
     );
     setAnchor(from);
@@ -299,7 +329,7 @@ export function BookingsClient({
       const data = (await res?.json().catch(() => null)) as {
         error?: { message?: string };
       } | null;
-      return { ok: false, message: data?.error?.message ?? "No se pudo completar la acción" };
+      return { ok: false, message: data?.error?.message ?? tr("No se pudo completar la acción") };
     }
     await reload();
     return { ok: true };
@@ -309,9 +339,9 @@ export function BookingsClient({
     return (
       <div className="flex h-full flex-col">
         <header className="border-b px-4 py-3 sm:px-6 sm:py-4">
-          <h2 className="text-[17px] font-bold tracking-tight">Citas</h2>
+          <h2 className="text-[17px] font-bold tracking-tight">{tr("Citas")}</h2>
         </header>
-        <p className="p-6 text-sm text-text-3">Cargando…</p>
+        <p className="p-6 text-sm text-text-3">{tr("Cargando…")}</p>
       </div>
     );
   }
@@ -324,7 +354,7 @@ export function BookingsClient({
         view={view}
         anchor={anchor}
         listTo={clampListTo(anchor, listTo)}
-        label={rangeLabel(view, anchor, listTo)}
+        label={rangeLabel(view, anchor, listTo, tr.locale)}
         loading={loading}
         onToday={goToday}
         onShift={shift}
@@ -357,21 +387,18 @@ export function BookingsClient({
             <div className="space-y-1 px-4 pb-2 sm:px-6">
               {loadError && (
                 <p role="alert" className="text-sm text-danger-text">
-                  No se pudieron cargar las citas.{" "}
+                  {tr("No se pudieron cargar las citas.")}{" "}
                   <button
                     type="button"
                     onClick={() => void reload()}
                     className="font-semibold underline"
                   >
-                    Reintentar
-                  </button>
+                    {tr("Reintentar")}</button>
                 </p>
               )}
               {loaded?.truncated && (
                 <p className="text-sm text-warning-text">
-                  Este rango tiene demasiadas citas para mostrarlas todas: acórtalo para verlas
-                  completas.
-                </p>
+                  {tr("Este rango tiene demasiadas citas para mostrarlas todas: acórtalo para verlas completas.")}</p>
               )}
               {notice && <p className="text-sm text-text-2">{notice}</p>}
             </div>
@@ -386,7 +413,7 @@ export function BookingsClient({
                 weeklyHours={weeklyHours}
                 today={today}
                 nowMinutes={nowMinutes}
-                tzLabel={tzOffsetLabel(timezone, new Date(now ?? Date.now()))}
+                tzLabel={tzOffsetLabel(timezone, new Date(now ?? Date.parse(`${anchor}T12:00:00Z`)))}
                 selectedId={selectedId}
                 ready={ready}
                 onSelect={select}
@@ -422,7 +449,7 @@ export function BookingsClient({
             booking={selected}
             timezone={timezone}
             today={today}
-            nowMs={now ?? Date.now()}
+            nowMs={now ?? 0}
             onClose={closeDrawer}
             onAct={(body) => act(selected, body)}
             onRescheduled={(startUtc) => reveal(dayIsoInTz(new Date(startUtc), timezone))}
@@ -467,6 +494,8 @@ function StatusBar({
   onShowCancelled: (next: boolean) => void;
   onShowTests: (next: boolean) => void;
 }) {
+  const { t: tr } = useI18n();
+
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 px-4 py-2 text-xs text-text-3 sm:px-6">
       <span>
@@ -481,8 +510,8 @@ function StatusBar({
         )}
       </span>
       <span className="hidden xl:inline">
-        Hora del negocio ({timezone})
-        {counts.google && " · Los cambios hechos en Google Calendar no se importan"}
+        {tr("Hora del negocio (")}{timezone})
+        {counts.google && tr(" · Los cambios hechos en Google Calendar no se importan")}
       </span>
       <Legend />
       <div className="ml-auto flex flex-wrap items-center gap-x-4 gap-y-1.5">
@@ -491,20 +520,20 @@ function StatusBar({
             <Switch
               size="sm"
               checked={showTests}
-              label="Mostrar pruebas del Laboratorio"
+              label={tr("Mostrar pruebas del Laboratorio")}
               onCheckedChange={onShowTests}
             />
-            <span>Mostrar pruebas{counts.tests > 0 ? ` (${counts.tests})` : ""}</span>
+            <span>{tr("Mostrar pruebas")}{counts.tests > 0 ? ` (${counts.tests})` : ""}</span>
           </div>
         )}
         <div className="flex items-center gap-2">
           <Switch
             size="sm"
             checked={showCancelled}
-            label="Mostrar canceladas"
+            label={tr("Mostrar canceladas")}
             onCheckedChange={onShowCancelled}
           />
-          <span>Mostrar canceladas{counts.cancelled > 0 ? ` (${counts.cancelled})` : ""}</span>
+          <span>{tr("Mostrar canceladas")}{counts.cancelled > 0 ? ` (${counts.cancelled})` : ""}</span>
         </div>
       </div>
     </div>
@@ -513,12 +542,14 @@ function StatusBar({
 
 /** Qué significa cada color: sin esto, el ámbar de «no asistió» es adivinanza. */
 function Legend() {
+  const { t: tr } = useI18n();
+
   const items = [
-    { label: "Agendada", dot: "rounded-full bg-brand" },
-    { label: "Realizada", dot: "rounded-full bg-success" },
-    { label: "No asistió", dot: "rounded-full bg-warning" },
+    { label: tr("Agendada"), dot: "rounded-full bg-brand" },
+    { label: tr("Realizada"), dot: "rounded-full bg-success" },
+    { label: tr("No asistió"), dot: "rounded-full bg-warning" },
     // El rayado no se lee en un punto de 10 px: un cuadrito con borde sí.
-    { label: "Bloqueo", dot: "booking-hatch rounded-[3px] border border-text-3" },
+    { label: tr("Bloqueo"), dot: "booking-hatch rounded-[3px] border border-text-3" },
   ];
   return (
     <span className="hidden items-center gap-3 lg:flex">

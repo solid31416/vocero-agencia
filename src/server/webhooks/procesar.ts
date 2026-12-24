@@ -1,6 +1,8 @@
 import type { WebhookPayload } from "@/server/inbox/webhook";
 import { processEchoesValue, processMessagesValue } from "@/server/inbox/ingest";
+import { processHistoryValue, processStateSyncValue } from "@/server/inbox/coexistencia";
 import { processTemplateStatusValue } from "@/server/whatsapp/template-events";
+import { processAccountUpdateValue } from "@/server/whatsapp/account-events";
 import { processMetaInstagramPayload } from "@/server/instagram/ingest";
 import { processMetaPagePayload } from "@/server/messenger/ingest";
 import { processZernioPayload } from "@/server/zernio/dispatch";
@@ -27,6 +29,8 @@ export async function procesarFuente(
       return procesarWhatsapp(payload as WebhookPayload);
     case "meta_instagram":
       return processMetaInstagramPayload(payload);
+    case "meta_instagram_firmado":
+      return processMetaInstagramPayload(payload, { firmaVerificada: true });
     case "meta_messenger":
       return processMetaPagePayload(payload);
     case "zernio":
@@ -34,7 +38,7 @@ export async function procesarFuente(
   }
 }
 
-/** El cuerpo de un webhook de WhatsApp: mensajes, echos de coexistence y estados de plantillas. */
+/** El cuerpo de un webhook de WhatsApp: mensajes, echos de coexistence, estados de plantillas y avisos de la cuenta. */
 async function procesarWhatsapp(payload: WebhookPayload): Promise<void> {
   for (const entry of payload.entry ?? []) {
     for (const change of entry.changes ?? []) {
@@ -46,6 +50,14 @@ async function procesarWhatsapp(payload: WebhookPayload): Promise<void> {
         await processEchoesValue(change.value);
       } else if (change.field === "message_template_status_update") {
         await processTemplateStatusValue(entry.id ?? null, change.value);
+      } else if (change.field === "history") {
+        // TrevinoAI — coexistencia: los chats previos de la app del teléfono.
+        await processHistoryValue(change.value);
+      } else if (change.field === "smb_app_state_sync") {
+        await processStateSyncValue(change.value);
+      } else if (change.field === "account_update") {
+        // 082: el negocio se desconectó (desde la app del teléfono, o Meta por él)
+        await processAccountUpdateValue(entry.id ?? null, change.value);
       }
       // otros fields: ignorar sin error
     }

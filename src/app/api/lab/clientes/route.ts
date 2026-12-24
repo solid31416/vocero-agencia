@@ -8,6 +8,7 @@ import {
   leerNegocio,
   listarClientes,
 } from "@/server/lab/a-la-medida/store";
+import { withConfigAuth } from "@/lib/api-config";
 
 export const dynamic = "force-dynamic";
 
@@ -33,7 +34,7 @@ export const GET = withAuth(async (session) =>
 );
 
 /** Agregar un cliente escrito a mano. */
-export const POST = withAuth(async (session, req: Request) =>
+export const POST = withConfigAuth(async (session, req: Request) =>
   conModulo(async () => {
     const body = await parseBody(req, clienteSchema);
     if (!body.ok) return body.response;
@@ -43,7 +44,7 @@ export const POST = withAuth(async (session, req: Request) =>
 );
 
 /** Elegir con qué clientes corre el Laboratorio: los del negocio o los de fábrica. */
-export const PATCH = withAuth(async (session, req: Request) =>
+export const PATCH = withConfigAuth(async (session, req: Request) =>
   conModulo(async () => {
     const body = await parseBody(req, usarSchema);
     if (!body.ok) return body.response;

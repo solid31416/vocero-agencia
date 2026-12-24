@@ -105,7 +105,17 @@ export function settingsSections({
   instagram = false,
   messenger = false,
   tiktok = false,
+  api = false,
+  seguimiento = false,
+  cuenta = false,
+  biblioteca = false,
 }: {
+  /** Módulo de la agencia: «Biblioteca» solo con la bandera BIBLIOTECA. */
+  biblioteca?: boolean;
+  /** Módulo de la agencia: «Tu cuenta → Contraseña» (el layout de Ajustes la enciende siempre). */
+  cuenta?: boolean;
+  /** Módulo de la agencia: «Seguimiento» solo con la bandera SEGUIMIENTO_AUTOMATICO. */
+  seguimiento?: boolean;
   agenda?: boolean;
   /** 016 — "Anuncios" existe solo con la bandera ATRIBUCION. */
   atribucion?: boolean;
@@ -115,6 +125,8 @@ export function settingsSections({
   messenger?: boolean;
   /** 022 — "TikTok", igual: solo con el canal en CHANNELS. */
   tiktok?: boolean;
+  /** 069 — "API" solo con `API_V1=on` y para quien configura. */
+  api?: boolean;
 }): SettingsSection[] {
   const canales: SettingsLink[] = [];
   // 023 — "Estado" reúne todos los canales; con WhatsApp solo no aporta nada
@@ -130,6 +142,8 @@ export function settingsSections({
   // #85 — el proveedor de IA se configura aquí; el entorno queda de respaldo.
   const agente: SettingsLink[] = [{ href: "/settings/ai", label: "IA" }];
   if (agenda) agente.push({ href: "/settings/calendar", label: "Agenda" });
+  if (seguimiento) agente.push({ href: "/settings/seguimiento", label: "Seguimiento" });
+  if (biblioteca) agente.push({ href: "/settings/biblioteca", label: "Biblioteca" });
 
   const negocio: SettingsLink[] = [
     { href: "/settings/branding", label: "Marca" },
@@ -141,12 +155,18 @@ export function settingsSections({
     { href: "/settings/team", label: "Equipo" },
   ];
   if (atribucion) negocio.push({ href: "/settings/ads", label: "Anuncios" });
+  // 069 — llaves de la API, el MCP y las apps conectadas (claude.ai, ChatGPT…).
+  if (api) negocio.push({ href: "/settings/api", label: "API y MCP" });
 
-  return [
+  const secciones: SettingsSection[] = [
     { title: "Canales", links: canales },
     { title: "Agente", links: agente },
     { title: "Negocio", links: negocio },
   ];
+  if (cuenta) {
+    secciones.push({ title: "Tu cuenta", links: [{ href: "/settings/cuenta", label: "Contraseña" }] });
+  }
+  return secciones;
 }
 
 /** Activa si la ruta es la entrada o cuelga de ella (`/inbox/cv_123`). */
