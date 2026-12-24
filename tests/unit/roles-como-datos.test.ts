@@ -21,18 +21,19 @@ describe("el catálogo de herramientas", () => {
   });
 
   it("null = todas; una lista vacía deja solo escalar; el orden es el del catálogo", () => {
-    expect(herramientasEfectivas(null)).toEqual([...CLAVES_HERRAMIENTA]);
+    expect(herramientasEfectivas(null)).toEqual(["ficha", "etapa", "agendar", "reprogramar", "salida", "escalar", "biblioteca"]);
+    expect(herramientasEfectivas(["biblioteca", "ficha"])).toEqual(["ficha", "escalar", "biblioteca"]);
     expect(herramientasEfectivas([])).toEqual(["escalar"]);
     expect(herramientasEfectivas(["salida", "ficha"])).toEqual(["ficha", "salida", "escalar"]);
   });
 });
 
 describe("el rol Calificador", () => {
-  it("trae instrucciones, reglas de escalado y todas las herramientas", () => {
+  it("trae instrucciones, reglas de escalado y todas las herramientas menos biblioteca", () => {
     const r = ROLES.calificador;
     expect(r.instrucciones.length).toBeGreaterThan(50);
     expect(r.reglasDeEscalado.length).toBeGreaterThan(20);
-    expect([...r.herramientas]).toEqual([...CLAVES_HERRAMIENTA]);
+    expect([...r.herramientas]).toEqual(CLAVES_HERRAMIENTA.filter((c) => c !== "biblioteca"));
   });
 
   it("sus personas existen todas en el Laboratorio", () => {

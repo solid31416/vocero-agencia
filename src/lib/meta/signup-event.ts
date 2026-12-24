@@ -5,8 +5,10 @@ import { z } from "zod";
  * facebook.com) y las opciones de `FB.login`. Lo lee el navegador; vive en
  * `lib/` porque lo importan la tarjeta y las pruebas.
  *
- * Puerto de la spec 104 del fork de un cliente, sin la coexistencia: un
- * evento de coexistencia se reconoce para poder decir que no se admite.
+ * Puerto de la spec 104 del fork de un cliente. 082: también la coexistencia
+ * (el número que vive en la app WhatsApp Business), como la 218 de Cloud.
+ * TrevinoAI — además entiende el cierre de v5 (`messaging_account_ids` e
+ * `is_on_biz_app`), que es con el que se lanza «Conectar mi WhatsApp Business».
  */
 
 const ORIGENES = new Set([
@@ -23,6 +25,9 @@ const eventoSchema = z.object({
   data: z
     .looseObject({
       waba_id: id.optional(),
+      // v5: la «messaging account» reemplaza a `waba_id` (es la WABA).
+      messaging_account_ids: z.array(id).optional(),
+      is_on_biz_app: z.boolean().optional(),
       phone_number_id: id.optional(),
       error_message: z.string().optional(),
     })
@@ -32,7 +37,11 @@ const eventoSchema = z.object({
 export type EventoDeAlta =
   | { kind: "cancel" }
   | { kind: "error"; message: string | null }
-  | { kind: "coexistence" }
+  /**
+   * 082 — Coexistencia. Meta documenta este cierre solo con la cuenta, y a
+   * veces llega sin nada: lo que falte lo resuelve el servidor.
+   */
+  | { kind: "coexistence"; wabaId: string | null; phoneNumberId: string | null }
   | { kind: "finish"; wabaId: string; phoneNumberId: string | null };
 
 export function leerEventoDeAlta(origin: string, raw: unknown): EventoDeAlta | null {
@@ -50,9 +59,14 @@ export function leerEventoDeAlta(origin: string, raw: unknown): EventoDeAlta | n
   const { event, data } = parsed.data;
   if (event === "CANCEL") return { kind: "cancel" };
   if (event === "ERROR") return { kind: "error", message: data?.error_message ?? null };
-  if (event === "FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING") return { kind: "coexistence" };
-  if ((event === "FINISH" || event === "FINISH_ONLY_WABA") && data?.waba_id) {
-    return { kind: "finish", wabaId: data.waba_id, phoneNumberId: data.phone_number_id ?? null };
+  // v3/v4 mandan `waba_id`; v5 manda `messaging_account_ids`.
+  const wabaId = data?.waba_id ?? data?.messaging_account_ids?.[0] ?? null;
+  // v5 puede cerrar la app del teléfono con un FINISH y `is_on_biz_app`.
+  if (event === "FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING" || (event === "FINISH" && data?.is_on_biz_app)) {
+    return { kind: "coexistence", wabaId, phoneNumberId: data?.phone_number_id ?? null };
+  }
+  if ((event === "FINISH" || event === "FINISH_ONLY_WABA") && wabaId) {
+    return { kind: "finish", wabaId, phoneNumberId: data?.phone_number_id ?? null };
   }
   return null;
 }
@@ -61,13 +75,24 @@ export function leerEventoDeAlta(origin: string, raw: unknown): EventoDeAlta | n
  * Las opciones de `FB.login`: `config_id` en lugar de `scope`, el `code`
  * para canjearlo en el servidor y los `extras` de v4 (los que lanza la app
  * de referencia oficial de Meta).
+ *
+ * TrevinoAI — dos variantes, una por botón:
+ * - «Conectar mi WhatsApp Business» (`coexistencia`): v5 (20-oct-2026), donde
+ *   conectar la app del teléfono viene encendido por defecto. Es la que Meta
+ *   indicó para el 826 y la que funcionó; avisa con `messaging_account_ids`.
+ * - «Conectar un número solo para la API»: v4 sin `featureType`, el flujo de
+ *   número nuevo de siempre.
+ * El 082 oficial usa v4 con `featureType: "whatsapp_business_app_onboarding"`
+ * (y `sessionInfoVersion: "3"`, sin el cual Meta lo ignora) en un solo botón.
  */
-export function opcionesDeLogin(configId: string) {
+export function opcionesDeLogin(configId: string, opts: { coexistencia?: boolean } = {}) {
   return {
     config_id: configId,
     response_type: "code",
     override_default_response_type: true,
-    extras: { setup: {}, sessionInfoVersion: "3", version: "v4" },
+    extras: opts.coexistencia
+      ? { setup: {}, version: "v5" }
+      : { setup: {}, sessionInfoVersion: "3", version: "v4" },
   };
 }
 

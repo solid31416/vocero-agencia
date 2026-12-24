@@ -37,6 +37,8 @@ export function SeguimientoPill({ conversation }: { conversation: ConversationDt
 
   // Se recarga al cambiar de conversación y cuando llega o sale un mensaje.
   useEffect(() => {
+    // Pone estado después del await: no hay render en cascada (084).
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     void cargar();
   }, [cargar, conversation.lastMessageAt]);
 
@@ -80,7 +82,7 @@ export function SeguimientoPill({ conversation }: { conversation: ConversationDt
         )}
       >
         <CalendarClock className="h-3.5 w-3.5" strokeWidth={1.8} aria-hidden />
-        <span>{corre ? etiqueta.replace("Seguimiento ", "Seg. ") : "Seguimiento"}</span>
+        <span className="max-sm:sr-only">{corre ? etiqueta.replace("Seguimiento ", "Seg. ") : "Seguimiento"}</span>
       </button>
       {abierto && (
         <div

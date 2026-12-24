@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import Link from "next/link";
 import { BarChart3 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { DIAS_SEMANA, PLANTILLA_REPORTE_SUGERIDA, type ConfigReporte } from "@/lib/reporte-semanal";
+import { useCargar } from "@/components/use-cargar";
 
 /**
  * Módulo de la agencia (Treviño AI) — Ajustes → Reporte semanal: a quién,
@@ -43,9 +44,7 @@ export function ReporteSemanalClient() {
     setTelefono(d.config.telefonoDueno ?? "");
   }, []);
 
-  useEffect(() => {
-    void cargar();
-  }, [cargar]);
+  useCargar(cargar);
 
   if (error) return <p className="text-sm text-danger-text">{error}</p>;
   if (!datos || !config) return <p className="text-sm text-muted-foreground">Cargando…</p>;

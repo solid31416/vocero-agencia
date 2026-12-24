@@ -190,6 +190,90 @@
       "when": 1793222749562,
       "tag": "0026_cuenta_de_mensajes",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1795471203210,
+      "tag": "0027_api_v1_mcp",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1795479066722,
+      "tag": "0028_fijar_chats",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1795523513693,
+      "tag": "0029_reacciones",
+      "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1795525506312,
+      "tag": "0030_que_no_se_pierda_nada",
+      "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1795526831299,
+      "tag": "0031_una_respuesta",
+      "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1795545644836,
+      "tag": "0032_la_ia_vuelve_sola",
+      "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1796788203987,
+      "tag": "0033_meta_app_settings",
+      "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1796930843003,
+      "tag": "0034_whatsapp_coexistence",
+      "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1796932938752,
+      "tag": "0035_los_mensajes_borrados",
+      "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1797829966330,
+      "tag": "0036_invitation_created_at",
+      "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1797919511302,
+      "tag": "0037_automatizaciones",
+      "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1797962224774,
+      "tag": "0038_sector_del_agente",
+      "breakpoints": true
     }
   ]
 }

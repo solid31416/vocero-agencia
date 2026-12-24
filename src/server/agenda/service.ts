@@ -689,10 +689,8 @@ async function getContactName(
 }
 
 /**
- * El lead avanza al agendar — solo hacia adelante, nunca retrocede. Módulo de
- * la agencia: a la etapa de visita / demo / cita si el embudo tiene una (si
- * ya la pasó, no se mueve); si no, a la siguiente abierta sin caer en la de
- * «Cotización enviada», que pone el CRM (`src/lib/agenda-etapa.ts`).
+ * El lead avanza a la siguiente etapa abierta al agendar — solo hacia adelante,
+ * nunca retrocede.
  *
  * Pasa por `moveLeadToStage`, la única puerta que puede escribir `stage_id`:
  * mover el lead y registrar el movimiento en la bitácora son la misma
@@ -730,6 +728,8 @@ async function advanceLeadStage(
     .where(scoped(schema.pipelineStage.organizationId, organizationId))
     .orderBy(asc(schema.pipelineStage.position));
 
+  // Módulo de la agencia: a la etapa de visita / cita si el embudo tiene una;
+  // si no, a la siguiente abierta sin caer en «Cotización enviada» (la pone el CRM).
   const conCotizaciones = cotizacionesEnabled();
   const nextOpen = etapaAlAgendar(stages, lead.stageId, {
     saltar: (nombre) => conCotizaciones && esEtapaDeCotizacion(nombre),

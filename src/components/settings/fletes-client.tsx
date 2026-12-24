@@ -25,6 +25,7 @@ import {
   type Transportista,
 } from "@/lib/fletes";
 import { fechaLegible, type PedidoDto } from "@/lib/pedidos";
+import { useCargar } from "@/components/use-cargar";
 
 /**
  * Módulo de la agencia — Ajustes → Ventas → Fletes: el seguimiento de los
@@ -72,9 +73,7 @@ export function FletesClient() {
     // Con envíos que seguir, se abre ahí; si no, en el tabulador.
     if (d.conPedidos) setPestana("envios");
   }, []);
-  useEffect(() => {
-    void cargar();
-  }, [cargar]);
+  useCargar(cargar);
 
   if (!datos || !f) {
     return <p className="text-sm text-muted-foreground">{aviso?.texto ?? "Cargando…"}</p>;

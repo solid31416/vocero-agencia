@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt } from "drizzle-orm";
 import { getDb, schema } from "@/lib/db";
 import { newId } from "@/lib/db/ids";
 import { scoped } from "@/lib/db/tenant";
@@ -11,6 +11,9 @@ import { iniciarWorker, programarTanda } from "@/server/dispatch/worker";
 import { computeScore, judgeCase } from "@/server/lab/judge";
 import { PERSONAS, type Persona } from "@/server/lab/personas";
 import { rolDe } from "@/lib/agent-roles";
+import { sectorDe } from "@/lib/agent-sectores";
+import { vaciarFicha } from "@/server/bot/ficha";
+import { esperarCalma } from "@/server/lab/cierre-de-turno";
 import { esClientePropio } from "@/lib/lab-a-la-medida";
 import { labALaMedidaEnabled } from "@/server/lab/a-la-medida/flag";
 import { clientesDelRol, personaDeCliente } from "@/server/lab/a-la-medida/corrida";
@@ -37,8 +40,6 @@ const RUN_TIMEOUT_MS = 10 * 60 * 1000;
 /** 033 — Cuánto se le espera al cerebro en cada línea del guion. */
 export const TURNO_TIMEOUT_MS = 90_000;
 const SONDEO_MS = 500;
-/** Tras la primera respuesta, lo que se espera por más mensajes o un traspaso. */
-const QUIETUD_MS = 1_500;
 /**
  * Entregado el despacho, cuánto se espera la respuesta antes de leer el
  * silencio como respuesta. Un turno de Nea con el modelo tarda de 3 a 20 s.
@@ -155,6 +156,10 @@ async function runAllCases(
         profile.tone ? `Tono: ${profile.tone}` : null,
         profile.instructions ? `Instrucciones: ${profile.instructions}` : null,
         profile.escalationRules ? `Escalado: ${profile.escalationRules}` : null,
+        // 067 — El juez también mide las reglas del sector.
+        sectorDe(profile.sector).clave !== "general"
+          ? `Reglas del sector (${sectorDe(profile.sector).etiqueta}): ${sectorDe(profile.sector).reglas}`
+          : null,
       ]
         .filter(Boolean)
         .join("\n")
@@ -358,7 +363,7 @@ async function runConversation(
  * falla solo si el despacho no se entregó: el cerebro no lo aceptó (cayó a
  * humano) o no lo recibió a tiempo.
  */
-async function turnoPorDespacho(
+export async function turnoPorDespacho(
   organizationId: string,
   conversationId: string,
   messageId: string,
@@ -396,12 +401,14 @@ async function turnoPorDespacho(
         )
       )
       .limit(1);
-    if (respuesta) {
-      // Un turno puede mandar más de un mensaje, o despedirse y traspasar:
-      // se le da un momento antes de la siguiente línea.
-      await dormir(QUIETUD_MS);
+    // 071 — Un turno puede mandar varios mensajes, despedirse y traspasar, o
+    // traspasar y despedirse después, con la latencia que tenga el cerebro:
+    // se cierra cuando deja de pasar algo, no tras un margen fijo.
+    const cerrarCuandoCalme = async () => {
+      await esperarCalma(() => huellaDelTurno(organizationId, conversationId, desde));
       return null;
-    }
+    };
+    if (respuesta) return cerrarCuandoCalme();
     const [despacho] = await db
       .select({
         status: schema.dispatch.status,
@@ -414,7 +421,9 @@ async function turnoPorDespacho(
     if (despacho?.status === "caducado_a_humano") {
       return `el cerebro no aceptó el despacho (${despacho.lastError ?? "sin detalle"})`;
     }
-    if (conv?.handoffAt) return null; // traspasó sin despedirse: es su respuesta
+    // Traspasó (antes de escribir, o sin despedirse): es su respuesta. Va
+    // después de la caída, que también deja `handoffAt` y sí es una falla.
+    if (conv?.handoffAt) return cerrarCuandoCalme();
     if (despacho?.status === "entregado") {
       entregadoEn ??= Date.now();
       // Lo recibió y no escribe: se le da su tiempo de pensar y, si sigue
@@ -425,8 +434,64 @@ async function turnoPorDespacho(
   return `el cerebro no recibió el despacho en ${TURNO_TIMEOUT_MS / 1000} s`;
 }
 
+/**
+ * 071 — Lo que el cerebro hizo en este turno, resumido: cambia con cada
+ * mensaje, el traspaso, un cambio de etapa o una cita nueva.
+ */
+async function huellaDelTurno(
+  organizationId: string,
+  conversationId: string,
+  desde: Date
+): Promise<string> {
+  const db = getDb();
+  const [conv] = await db
+    .select({ handoffAt: schema.conversation.handoffAt, contactId: schema.conversation.contactId })
+    .from(schema.conversation)
+    .where(scoped(schema.conversation.organizationId, organizationId, eq(schema.conversation.id, conversationId)))
+    .limit(1);
+  const [salientes] = await db
+    .select({ n: count() })
+    .from(schema.message)
+    .where(
+      scoped(
+        schema.message.organizationId,
+        organizationId,
+        eq(schema.message.conversationId, conversationId),
+        eq(schema.message.direction, "out"),
+        gt(schema.message.createdAt, desde)
+      )
+    );
+  const contactId = conv?.contactId ?? "";
+  const [etapas] = await db
+    .select({ n: count() })
+    .from(schema.leadStageEvent)
+    .where(
+      and(
+        eq(schema.leadStageEvent.organizationId, organizationId),
+        eq(schema.leadStageEvent.contactId, contactId),
+        gt(schema.leadStageEvent.occurredAt, desde)
+      )
+    );
+  const [citas] = await db
+    .select({ n: count() })
+    .from(schema.booking)
+    .where(
+      and(
+        eq(schema.booking.organizationId, organizationId),
+        eq(schema.booking.contactId, contactId),
+        gt(schema.booking.createdAt, desde)
+      )
+    );
+  return [
+    salientes?.n ?? 0,
+    conv?.handoffAt?.toISOString() ?? "-",
+    etapas?.n ?? 0,
+    citas?.n ?? 0,
+  ].join("|");
+}
+
 /** 033 — Que el cerebro olvide la conversación de prueba al terminar el caso. */
-async function olvidar(
+export async function olvidar(
   organizationId: string,
   conversationId: string,
   contactId: string
@@ -498,7 +563,32 @@ async function upsertTestContact(
       )
     )
     .limit(1);
-  return rows[0]!.id;
+  const contactId = rows[0]!.id;
+  // #193 — El contacto sintético se reutiliza entre corridas: sin esto, la
+  // ficha que el cerebro levantó la vez anterior le llega por
+  // /api/bot/context y el agente «sabe» lo que el cliente simulado aún no ha
+  // dicho (y el juez lo marca como alucinación). Cada caso empieza en blanco.
+  // La ficha se vacía por su puerta única (guardarraíl en ficha-guard.test).
+  await vaciarFicha(db, organizationId, contactId);
+  await db
+    .update(schema.contact)
+    .set({
+      name: persona.contactName,
+      nameSource: "perfil",
+      notes: null,
+      source: null,
+      aiPaused: false,
+      archivedAt: new Date(),
+      updatedAt: new Date(),
+    })
+    .where(
+      scoped(
+        schema.contact.organizationId,
+        organizationId,
+        eq(schema.contact.id, contactId)
+      )
+    );
+  return contactId;
 }
 
 async function failRun(

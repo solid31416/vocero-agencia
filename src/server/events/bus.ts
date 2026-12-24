@@ -26,6 +26,27 @@ export type SseEvent =
       type: "message.media";
       data: { conversationId: string; messageId: string; media: unknown };
     }
+  /** 074 — Un mensaje se editó (texto o pie): se pinta el nuevo y la marca. */
+  | {
+      type: "message.updated";
+      data: {
+        conversationId: string;
+        messageId: string;
+        text: string | null;
+        /** Pie nuevo si lo editado fue el de un adjunto; si no, null. */
+        caption: string | null;
+        editedAt: string;
+        originalText: string | null;
+      };
+    }
+  /**
+   * #196 — Quien lo mandó borró un mensaje en WhatsApp: la burbuja deja de
+   * enseñar el contenido.
+   */
+  | {
+      type: "message.deleted";
+      data: { conversationId: string; messageId: string; deletedAt: string };
+    }
   | { type: "conversation.updated"; data: { conversation: unknown; reiniciada?: boolean } }
   /** 026 — alguien del equipo eliminó la conversación: se quita de la bandeja. */
   | {
@@ -34,7 +55,14 @@ export type SseEvent =
     }
   /** 050 — una nota interna nueva o borrada: el hilo abierto la pinta o la quita. */
   | { type: "note.new"; data: { conversationId: string; note: unknown } }
+  /** 072 — Cambiaron las reacciones de un mensaje (del cliente o del equipo). */
+  | {
+      type: "reaction.updated";
+      data: { conversationId: string; messageId: string; reactions: unknown };
+    }
   | { type: "note.deleted"; data: { conversationId: string; noteId: string } }
+  /** 085 — Se programó, salió o se canceló un seguimiento de esa conversación. */
+  | { type: "followup.updated"; data: { conversationId: string } }
   /** 015 — algo cambió en la agenda: la pantalla de Citas se refresca sola. */
   | { type: "booking.updated"; data: { bookingId: string } }
   | {

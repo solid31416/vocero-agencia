@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useCallback, useRef, useState } from "react";
 import Link from "next/link";
 import { ChevronDown, FileText, ImageIcon, Pencil, Trash2, Upload, Video, X } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -22,6 +22,7 @@ import {
   problemaDelLote,
   type ArchivoDto,
 } from "@/lib/biblioteca";
+import { useCargar } from "@/components/use-cargar";
 
 /**
  * Módulo de la agencia (Treviño AI) — Ajustes → Biblioteca: las fotos,
@@ -52,9 +53,7 @@ export function BibliotecaClient() {
     setDatos((await res.json()) as Datos);
   }, []);
 
-  useEffect(() => {
-    void cargar();
-  }, [cargar]);
+  useCargar(cargar);
 
   if (!datos) return aviso ? <p className="text-sm text-danger-text">{aviso.texto}</p> : null;
 
@@ -243,7 +242,9 @@ function Subir({
 
   // Las miniaturas viven en memoria del navegador: se sueltan al salir.
   const elegidosRef = useRef(elegidos);
-  elegidosRef.current = elegidos;
+  useEffect(() => {
+    elegidosRef.current = elegidos;
+  }, [elegidos]);
   useEffect(
     () => () => {
       for (const e of elegidosRef.current) if (e.url) URL.revokeObjectURL(e.url);

@@ -122,8 +122,21 @@ export type WebhookMessage = {
   interactive?: WebhookInteractiveReply;
   /** El mensaje al que responde (botones, citas): `id` es su wa_message_id. */
   context?: { from?: string; id?: string };
+  /** 072: reacción del cliente; `emoji` vacío = la quitó. */
+  reaction?: { message_id?: string; emoji?: string };
   /** 016: origen del anuncio, cuando la conversación nació de uno. */
   referral?: WebhookReferral;
+  /**
+   * 074: edición (`type: "edit"`, solo coexistencia). `original_message_id` es
+   * el `wamid` editado; `message` trae el contenido nuevo con la forma de
+   * siempre (`text.body`, o el pie de un adjunto).
+   */
+  edit?: { original_message_id?: string; message?: Partial<WebhookMessage> };
+  /**
+   * #196: borrado (`type: "revoke"`, solo coexistencia). `original_message_id`
+   * es el `wamid` que quien lo mandó borró.
+   */
+  revoke?: { original_message_id?: string };
 };
 
 export type WebhookStatus = {
@@ -148,6 +161,33 @@ export type WebhookValue = {
   message_template_language?: string;
   message_template_id?: number | string;
   reason?: string | null;
+  /** TrevinoAI — coexistencia: historial de la app del teléfono (`history`). */
+  history?: WebhookHistoryChunk[];
+  /** TrevinoAI — coexistencia: contactos de la app del teléfono (`smb_app_state_sync`). */
+  state_sync?: WebhookStateSync[];
+  /** 082 — `account_update`: el número del aviso (sin formato), si lo trae. */
+  phone_number?: string;
+  /** 082 — `account_update` con `PARTNER_REMOVED`: por qué se desconectó (y quién). */
+  disconnection_info?: { reason?: string; initiated_by?: string };
+};
+
+/** Un bloque del historial: fase (0 = día 0-1, 1 = 1-90, 2 = 90-180) y avance. */
+export type WebhookHistoryChunk = {
+  metadata?: { phase?: number; chunk_order?: number; progress?: number };
+  threads?: {
+    id?: string;
+    context?: { wa_id?: string; user_id?: string };
+    messages?: (WebhookMessage & { history_context?: { status?: string } })[];
+  }[];
+  /** 2593109 = el negocio no quiso compartir el historial. */
+  errors?: { code?: number; title?: string; message?: string }[];
+};
+
+export type WebhookStateSync = {
+  type?: string;
+  action?: "add" | "remove" | string;
+  contact?: { full_name?: string; first_name?: string; phone_number?: string; user_id?: string };
+  metadata?: { timestamp?: string };
 };
 
 export type WebhookChange = { field?: string; value?: WebhookValue };

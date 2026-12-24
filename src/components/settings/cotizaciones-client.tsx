@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { FileText, ImagePlus, Plus, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
@@ -22,6 +22,7 @@ import {
 } from "@/lib/cotizaciones";
 import { pedirAceptar, textoDeAceptada } from "@/components/cotizaciones/aceptar-cotizacion";
 import { FormasDePago } from "@/components/settings/formas-de-pago";
+import { useCargar } from "@/components/use-cargar";
 
 /**
  * Módulo de la agencia (Treviño AI) — Ajustes → Cotizaciones.
@@ -64,9 +65,7 @@ export function CotizacionesClient() {
     setConfig(d.config);
   }, []);
 
-  useEffect(() => {
-    void cargar();
-  }, [cargar]);
+  useCargar(cargar);
 
   if (error) return <p className="text-sm text-danger-text">{error}</p>;
   if (!datos || !config) return <p className="text-sm text-muted-foreground">Cargando…</p>;

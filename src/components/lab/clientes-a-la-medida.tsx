@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { ChevronDown, ChevronUp, Plus, Sparkles, Users } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -18,6 +18,8 @@ import {
   type NegocioDto,
   type TipoCliente,
 } from "@/lib/lab-a-la-medida";
+import { useCargar } from "@/components/use-cargar";
+import { useEnCliente } from "@/components/use-navegador";
 
 /**
  * Módulo de la agencia (Treviño AI) — Clientes de prueba a la medida.
@@ -48,9 +50,20 @@ async function leerError(res: Response | null, porDefecto: string): Promise<stri
   return data?.error?.message ?? porDefecto;
 }
 
+function estabaCerrado(): boolean {
+  try {
+    return localStorage.getItem(LLAVE_ABIERTO) === "false";
+  } catch {
+    return false; // sin almacenamiento: queda abierto
+  }
+}
+
 export function ClientesALaMedida({ deshabilitado }: { deshabilitado?: boolean }) {
   const [datos, setDatos] = useState<Datos | null>(null);
-  const [abierto, setAbierto] = useState(true);
+  // Lo guardado en este navegador vale hasta que se toca (084).
+  const enCliente = useEnCliente();
+  const [elegido, setAbierto] = useState<boolean | null>(null);
+  const abierto = elegido ?? !(enCliente && estabaCerrado());
   const [generando, setGenerando] = useState(false);
   const [rehaciendo, setRehaciendo] = useState<string | null>(null);
   const [formGenerar, setFormGenerar] = useState(false);
@@ -62,24 +75,15 @@ export function ClientesALaMedida({ deshabilitado }: { deshabilitado?: boolean }
     if (res?.ok) setDatos((await res.json()) as Datos);
   }, []);
 
-  useEffect(() => {
-    void cargar();
-    try {
-      if (localStorage.getItem(LLAVE_ABIERTO) === "false") setAbierto(false);
-    } catch {
-      // sin almacenamiento: queda abierto
-    }
-  }, [cargar]);
+  useCargar(cargar);
 
   function alternar() {
-    setAbierto((a) => {
-      try {
-        localStorage.setItem(LLAVE_ABIERTO, String(!a));
-      } catch {
-        // sin almacenamiento: solo esta vez
-      }
-      return !a;
-    });
+    setAbierto(!abierto);
+    try {
+      localStorage.setItem(LLAVE_ABIERTO, String(!abierto));
+    } catch {
+      // sin almacenamiento: solo esta vez
+    }
   }
 
   if (!datos) return null;

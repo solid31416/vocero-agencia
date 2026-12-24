@@ -60,6 +60,8 @@ export type CapiMockEvent = {
  */
 export type MockWabaSubscription = {
   overrideCallbackUri: string | null;
+  /** 083 — La app del token que suscribió (el override es por app). */
+  appId?: string;
 };
 
 /**
@@ -88,7 +90,12 @@ export type MockWabaNumber = {
   verified_name: string;
   status: string;
   platform_type?: string;
+  /** 082 — El número vive en la app WhatsApp Business (coexistencia). */
+  is_on_biz_app?: boolean;
 };
+
+/** 078 — Un «leído» (con o sin «escribiendo…») que el CRM mandó a Meta. */
+export type MockLectura = { messageId: string; typing: boolean; at: string };
 
 /** 044 — Un archivo subido a `{phoneNumberId}/media`, para las aserciones. */
 export type MockUpload = {
@@ -104,6 +111,8 @@ export type MockUpload = {
 type WaMockState = {
   outbox: OutboxEntry[];
   uploads: MockUpload[];
+  /** 078 — Los «leído/escribiendo…», en orden. */
+  lecturas: MockLectura[];
   templates: MockTemplate[];
   capiEvents: CapiMockEvent[];
   /** Por WABA ID. Sin entrada = la app no está suscrita a esa WABA. */
@@ -122,6 +131,19 @@ type WaMockState = {
   registrations: Record<string, string>;
   /** 066 — Los `code` que ya se canjearon (Meta los acepta una vez). */
   usedCodes: string[];
+  /**
+   * 081 — Apps de Meta sembradas por App ID (la que el dueño guarda en
+   * Ajustes): su secreto y su nombre. El canje acepta su secreto igual que
+   * el de `META_APP_SECRET`.
+   */
+  apps: Record<string, { secret: string; name: string }>;
+  /**
+   * 082 — Las cuentas que «autorizó» la persona en la ventana de Meta: lo que
+   * `debug_token` devuelve en `granular_scopes` (whatsapp_business_management).
+   */
+  cuentasAutorizadas: string[];
+  /** 083 — De qué app es cada token que canjeó el mock (`client_id` del canje). */
+  tokenApps: Record<string, string>;
   counter: number;
 };
 
@@ -131,6 +153,7 @@ function freshState(): WaMockState {
   return {
     outbox: [],
     uploads: [],
+    lecturas: [],
     templates: [],
     capiEvents: [],
     wabaSubscriptions: {},
@@ -139,6 +162,9 @@ function freshState(): WaMockState {
     wabaNumbers: {},
     registrations: {},
     usedCodes: [],
+    apps: {},
+    cuentasAutorizadas: [],
+    tokenApps: {},
     // Arranca en la hora, no en 0: los ids del mock (`wamid.mock.N`) no
     // chocan con los de un arranque anterior sobre la misma base, que el CRM
     // descartaría como duplicados (idempotencia por wa_message_id).
@@ -153,10 +179,14 @@ export function getWaMockState(): WaMockState {
   // Un proceso de `next dev` que ya tenía el estado viejo en memoria.
   globalForMock.__waMockState.phoneWebhooks ??= {};
   globalForMock.__waMockState.uploads ??= [];
+  globalForMock.__waMockState.lecturas ??= [];
   globalForMock.__waMockState.splitAccounts ??= {};
   globalForMock.__waMockState.wabaNumbers ??= {};
   globalForMock.__waMockState.registrations ??= {};
   globalForMock.__waMockState.usedCodes ??= [];
+  globalForMock.__waMockState.apps ??= {};
+  globalForMock.__waMockState.cuentasAutorizadas ??= [];
+  globalForMock.__waMockState.tokenApps ??= {};
   return globalForMock.__waMockState;
 }
 

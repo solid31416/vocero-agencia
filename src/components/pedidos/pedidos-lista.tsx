@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import Link from "next/link";
 import { Package, Settings2 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { fechaLegible, type Etapa, type PedidoDto } from "@/lib/pedidos";
 import { formatoDinero } from "@/lib/cotizaciones";
 import { AvancePedido, PedidoTarjeta } from "@/components/pedidos/pedido-tarjeta";
+import { useCargar } from "@/components/use-cargar";
 
 /**
  * Módulo de la agencia (Treviño AI) — la pantalla «Pedidos»: todos los
@@ -30,9 +31,7 @@ export function PedidosLista({ puedeBorrar = false }: { puedeBorrar?: boolean })
     setDatos((await res.json()) as Datos);
   }, []);
 
-  useEffect(() => {
-    void cargar();
-  }, [cargar]);
+  useCargar(cargar);
 
   const visibles = useMemo(() => {
     if (!datos) return [];

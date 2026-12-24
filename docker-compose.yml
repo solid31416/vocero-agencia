@@ -45,7 +45,7 @@
 # ============================================================
 services:
   app:
-    image: ghcr.io/kevinrivm/vocero-crm:${VOCERO_CRM_VERSION:-2.7.0}
+    image: ghcr.io/kevinrivm/vocero-crm:${VOCERO_CRM_VERSION:-2.18.0}
     build: .
     restart: unless-stopped
     environment:
@@ -62,10 +62,12 @@ services:
       OPENROUTER_JUDGE_MODEL: ${OPENROUTER_JUDGE_MODEL:-}
       ALLOW_SIGNUP: ${ALLOW_SIGNUP:-}
       AGENT_COALESCE_MS: ${AGENT_COALESCE_MS:-6000}
+      AGENT_COALESCE_LARGO_MS: ${AGENT_COALESCE_LARGO_MS:-8000}
       # Opcionales: vacías = apagadas (guía de cada una en .env.example).
       CHANNELS: ${CHANNELS:-}
       AGENDA: ${AGENDA:-}
       ATRIBUCION: ${ATRIBUCION:-}
+      AUTOMATIZACIONES: ${AUTOMATIZACIONES:-}
       BOT_API_KEY: ${BOT_API_KEY:-}
       # 2.0 — El cerebro: por defecto, el servicio `nea` de abajo. Con la
       # variable definida pero vacía en el .env, ninguno (bandeja manual).
@@ -93,7 +95,7 @@ services:
   # con la que Nea le contesta al CRM. Sin dominio público: el CRM le habla
   # por la red interna.
   nea:
-    image: ghcr.io/kevinrivm/nea-agent:${NEA_VERSION:-2.0.2}
+    image: ghcr.io/kevinrivm/nea-agent:${NEA_VERSION:-2.1.0}
     restart: unless-stopped
     environment:
       CRM_BASE_URL: http://app:3000

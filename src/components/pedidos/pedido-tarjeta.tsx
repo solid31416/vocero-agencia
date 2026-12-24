@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import { Check, MessageSquare, MessageSquareOff, Trash2 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -92,11 +92,14 @@ export function PedidoTarjeta({
   const [aviso, setAviso] = useState<{ ok: boolean; texto: string } | null>(null);
   const texto = mensaje ?? textoBase;
 
-  // Al moverse el pedido, el formulario apunta ya a la etapa que sigue.
-  useEffect(() => {
+  // Al moverse el pedido, el formulario apunta ya a la etapa que sigue (084).
+  const posicion = `${pedido.etapaId}|${pedido.fechaEstimada ?? ""}|${siguiente?.id ?? ""}`;
+  const [posicionVista, setPosicionVista] = useState(posicion);
+  if (posicion !== posicionVista) {
+    setPosicionVista(posicion);
     setEtapaId(siguiente?.id ?? pedido.etapaId);
     setFecha(pedido.fechaEstimada ?? "");
-  }, [pedido.etapaId, pedido.fechaEstimada, siguiente?.id]);
+  }
 
   async function enviar(cuerpo: Record<string, unknown>, ok: string) {
     setOcupado(true);

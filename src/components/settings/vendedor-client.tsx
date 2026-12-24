@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import Link from "next/link";
 import { BadgeDollarSign } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -12,6 +12,7 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { formatoDinero } from "@/lib/cotizaciones";
 import { LEYENDA_POR_DEFECTO, type ConfigVendedor } from "@/lib/vendedor";
+import { useCargar } from "@/components/use-cargar";
 
 /**
  * Módulo de la agencia — Ajustes → Ventas → Vendedor: si el agente vende,
@@ -68,9 +69,7 @@ export function VendedorClient() {
     setDatos(d);
     setV(d.vendedor);
   }, []);
-  useEffect(() => {
-    void cargar();
-  }, [cargar]);
+  useCargar(cargar);
 
   if (!datos || !v) return <p className="text-sm text-muted-foreground">Cargando…</p>;
   const editable = datos.puedeEditar;

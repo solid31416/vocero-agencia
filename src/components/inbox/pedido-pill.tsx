@@ -11,6 +11,7 @@ import { conceptoDeCotizacion, ESTADO_INFO, type CotizacionDto } from "@/lib/cot
 import { pedirAceptar } from "@/components/cotizaciones/aceptar-cotizacion";
 import type { Etapa, PedidoDto } from "@/lib/pedidos";
 import { PedidoTarjeta } from "@/components/pedidos/pedido-tarjeta";
+import { useCargar } from "@/components/use-cargar";
 
 /**
  * Módulo de la agencia (Treviño AI) — «Pedido» en el encabezado del hilo:
@@ -37,9 +38,7 @@ export function PedidoPill({ conversation, puedeBorrar }: { conversation: Conver
     setDatos((await res.json()) as Datos);
   }, [conversation.id]);
 
-  useEffect(() => {
-    void cargar();
-  }, [cargar]);
+  useCargar(cargar);
 
   const ultimo = datos?.pedidos[0] ?? null;
   // Anticipo y saldo: algún pedido de este cliente ya tiene que cobrarse.

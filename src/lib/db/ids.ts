@@ -41,6 +41,22 @@ const prefixes = {
   quickReply: "qr",
   // 050 — notas internas del hilo
   conversationNote: "nota",
+  // 069 — API pública v1, MCP y su OAuth
+  apiKey: "ak",
+  oauthClient: "vc",
+  oauthGrant: "og",
+  oauthToken: "ot",
+  // 070 — chats fijados
+  conversationPin: "pin",
+  // 072 — reacciones a mensajes
+  messageReaction: "rx",
+  // 076 — la IA volvió sola a una conversación en pausa
+  iaVuelta: "iav",
+  // 081 — la app de Meta de «Conectar con Meta», guardada en Ajustes
+  metaApp: "mapp",
+  // 085 — seguimientos automatizados
+  automation: "au",
+  scheduledFollowup: "sf",
 } as const;
 
 export type IdKind = keyof typeof prefixes;

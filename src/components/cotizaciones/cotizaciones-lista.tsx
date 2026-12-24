@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import Link from "next/link";
 import { FileText, Settings2 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { ESTADO_INFO, formatoDinero, productoPrincipal, type CotizacionDto } from "@/lib/cotizaciones";
 import { pedirAceptar, textoDeAceptada } from "@/components/cotizaciones/aceptar-cotizacion";
 import { EstadoChip } from "@/components/settings/cotizaciones-client";
+import { useCargar } from "@/components/use-cargar";
 
 /**
  * Módulo de la agencia (Treviño AI) — la pantalla «Cotizaciones» del menú:
@@ -43,9 +44,7 @@ export function CotizacionesLista() {
     setDatos((await res.json()) as Datos);
   }, []);
 
-  useEffect(() => {
-    void cargar();
-  }, [cargar]);
+  useCargar(cargar);
 
   const visibles = useMemo(() => {
     if (!datos) return [];

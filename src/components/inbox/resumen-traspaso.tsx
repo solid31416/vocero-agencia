@@ -27,11 +27,18 @@ function haceCuanto(iso: string): string {
 
 export function ResumenTraspaso({ conversation }: { conversation: ConversationDto }) {
   const [estado, setEstado] = useState<Estado | null>(null);
-  const [abierto, setAbierto] = useState(true);
   const [armando, setArmando] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const pausada = !conversation.aiEnabled || Boolean(conversation.handoffAt);
   const id = conversation.id;
+  // Al pausar o reactivar se abre o se cierra (se ajusta en el render: 084).
+  const [abierto, setAbierto] = useState(pausada);
+  const [pausadaVista, setPausadaVista] = useState(pausada);
+  if (pausada !== pausadaVista) {
+    setPausadaVista(pausada);
+    setAbierto(pausada);
+    setError(null);
+  }
 
   const cargar = useCallback(async () => {
     const res = await fetch(`/api/conversations/${id}/resumen`).catch(() => null);
@@ -39,15 +46,12 @@ export function ResumenTraspaso({ conversation }: { conversation: ConversationDt
     setEstado((await res.json()) as Estado);
   }, [id]);
 
-  // Al cambiar de conversación, al pausar/reactivar y con cada aviso de la bandeja.
+  // Al pausar/reactivar y con cada aviso de la bandeja (otra conversación monta otro).
   useEffect(() => {
+    // Pone estado después del await: no hay render en cascada (084).
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     void cargar();
   }, [cargar, conversation]);
-
-  useEffect(() => {
-    setAbierto(pausada);
-    setError(null);
-  }, [id, pausada]);
 
   // Mientras el servidor lo arma (tras un traspaso), volver a preguntar.
   useEffect(() => {

@@ -22,5 +22,6 @@ export function banderasDeAjustes() {
     seguimiento: seguimientoEnabled(),
     pedidos: pedidosEnabled(),
     biblioteca: bibliotecaEnabled(),
+    cuenta: true,
   };
 }

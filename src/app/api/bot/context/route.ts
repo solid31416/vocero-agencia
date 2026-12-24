@@ -128,7 +128,10 @@ export async function GET(req: Request) {
     : [];
   // Módulo de la agencia: con BIBLIOTECA y la herramienta encendida, qué
   // fotos, videos y fichas puede mandar el agente. Si falla, no va.
-  const biblioteca = await archivosParaElAgente(organizationId, conversation.id).catch(() => null);
+  const biblioteca = await archivosParaElAgente(organizationId, conversation.id).catch((err) => {
+    console.error("[biblioteca] no se pudo leer para el contexto:", err);
+    return null;
+  });
   // Módulo de la agencia: con COTIZACIONES y el vendedor encendido, el
   // catálogo y lo que puede hacer al cotizar. Si falla, no va.
   const vendedor = cotizacionesEnabled()

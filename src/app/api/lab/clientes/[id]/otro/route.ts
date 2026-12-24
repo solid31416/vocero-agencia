@@ -1,4 +1,3 @@
-import { withAuth } from "@/lib/api";
 import { generarClientes } from "@/server/lab/a-la-medida/generar";
 import { conModulo } from "@/server/lab/a-la-medida/http";
 import {
@@ -7,13 +6,14 @@ import {
   leerNegocio,
   listarClientes,
 } from "@/server/lab/a-la-medida/store";
+import { withConfigAuth } from "@/lib/api-config";
 
 export const dynamic = "force-dynamic";
 
 type Params = { params: Promise<{ id: string }> };
 
 /** Módulo de la agencia — «Otro guion»: la IA reescribe ESTE cliente, distinto. */
-export const POST = withAuth(async (session, _req: Request, ctx: Params) =>
+export const POST = withConfigAuth(async (session, _req: Request, ctx: Params) =>
   conModulo(async () => {
     const { id } = await ctx.params;
     const org = session.organizationId;

@@ -50,6 +50,8 @@ export function EnvioPedido({ pedido, onCambio }: { pedido: PedidoDto; onCambio:
   useEffect(() => {
     if (!abierto) return;
     let vivo = true;
+    // Al abrir, el formulario arranca de lo guardado y luego se completa con lo que llega.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setForm(e ?? VACIO);
     void fetch("/api/settings/fletes")
       .then((r) => (r.ok ? r.json() : null))

@@ -4,8 +4,8 @@ import { getSessionOrNull } from "@/lib/auth/session";
 import { CHANNEL_ORDER } from "@/lib/channels";
 import { enabledChannels } from "@/server/channels/enabled";
 import { agendaEnabled } from "@/server/agenda/flag";
-import { cotizacionesEnabled } from "@/server/cotizaciones/flag";
 import { seguimientoEnabled } from "@/server/seguimiento/flag";
+import { cotizacionesEnabled } from "@/server/cotizaciones/flag";
 import { pedidosEnabled } from "@/server/pedidos/flag";
 import { avisoReactivarEnabled } from "@/server/inbox/aviso-reactivar-flag";
 
@@ -26,13 +26,15 @@ export default async function InboxPage() {
   // servidor lo exige en la ruta; esto solo decide si la opción se enseña.
   const session = await getSessionOrNull();
 
+  const configura = canConfigure(session?.role);
   return (
     <InboxClient
       channels={channels}
-      canDelete={canConfigure(session?.role)}
+      canDelete={configura}
+      puedeCargarDemo={configura}
       agenda={agendaEnabled()}
-      cotizaciones={cotizacionesEnabled()}
       seguimiento={seguimientoEnabled()}
+      cotizaciones={cotizacionesEnabled()}
       pedidos={pedidosEnabled()}
       avisarAlReactivar={avisoReactivarEnabled()}
     />

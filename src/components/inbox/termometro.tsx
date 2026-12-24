@@ -14,6 +14,7 @@ import {
   type Temperatura,
   type TermometroDto,
 } from "@/lib/termometro";
+import { useCargar } from "@/components/use-cargar";
 
 /**
  * Módulo de la agencia (Treviño AI) — Termómetro del cliente en la bandeja:
@@ -36,8 +37,8 @@ export function useTermometro(senal?: unknown): MapaTermometro | null {
     if (!res?.ok) return setDatos(null);
     setDatos((await res.json()) as MapaTermometro);
   }, []);
+  useCargar(cargar);
   useEffect(() => {
-    void cargar();
     const id = setInterval(() => void cargar(), 60_000);
     const alAviso = () => void cargar();
     window.addEventListener(EVENTO, alAviso);
@@ -120,10 +121,13 @@ export function TermometroBarra({ conversation }: { conversation: ConversationDt
   const [error, setError] = useState<string | null>(null);
   const id = conversation.id;
 
-  useEffect(() => {
+  // Otra conversación: se cierra la edición (se ajusta en el render: 084).
+  const [idVisto, setIdVisto] = useState(id);
+  if (id !== idVisto) {
+    setIdVisto(id);
     setEditando(false);
     setError(null);
-  }, [id]);
+  }
 
   if (!datos) return null;
   const dto = datos.conversaciones[id];

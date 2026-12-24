@@ -1,8 +1,9 @@
-import { parseBody, withAuth } from "@/lib/api";
+import { parseBody } from "@/lib/api";
 import { generarSchema } from "@/lib/lab-a-la-medida";
 import { generarClientes } from "@/server/lab/a-la-medida/generar";
 import { conModulo } from "@/server/lab/a-la-medida/http";
 import { guardarNegocio, reemplazarGenerados } from "@/server/lab/a-la-medida/store";
+import { withConfigAuth } from "@/lib/api-config";
 
 export const dynamic = "force-dynamic";
 
@@ -10,7 +11,7 @@ export const dynamic = "force-dynamic";
  * Módulo de la agencia — la IA escribe los 8 clientes de este negocio. Cambia
  * los generados antes; los que agregó una persona se quedan.
  */
-export const POST = withAuth(async (session, req: Request) =>
+export const POST = withConfigAuth(async (session, req: Request) =>
   conModulo(async () => {
     const body = await parseBody(req, generarSchema);
     if (!body.ok) return body.response;

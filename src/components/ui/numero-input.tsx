@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type ComponentProps } from "react";
+import { useState, type ComponentProps } from "react";
 import { Input } from "@/components/ui/input";
 import { ajustarNumero, numeroAlSalir, textoANumero, type LimitesNumero } from "@/lib/numero";
 
@@ -23,9 +23,11 @@ export function NumeroInput({ value, onValueChange, min, max, entero, vacio, onB
   // Si el número cambia desde fuera (la IA llenó la partida, se eligió un
   // producto), se pinta; si es el mismo que ya dice el texto, se respeta lo
   // escrito («1.» mientras se teclea «1.5»).
-  useEffect(() => {
-    setTexto((t) => (textoANumero(t) === value ? t : String(value)));
-  }, [value]);
+  const [visto, setVisto] = useState(value);
+  if (value !== visto) {
+    setVisto(value);
+    if (textoANumero(texto) !== value) setTexto(String(value));
+  }
 
   const limites = { min, max, entero, vacio };
 

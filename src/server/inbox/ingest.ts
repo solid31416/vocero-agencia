@@ -26,20 +26,33 @@ import { registrarAnuncioDeOrigen } from "@/server/attribution/store";
 import { onLeadActivity } from "@/server/inbox/lead-activity";
 import { despachoActivo } from "@/server/brains/config";
 import { despacharAlCerebro } from "@/server/dispatch/encolar";
+import { reactivarSiEsReset } from "@/server/reset-pruebas";
+import { pausarIaPorRespuestaManual } from "@/server/inbox/pausa-manual";
+import { cancelarPorEvento } from "@/server/automatizaciones/programados";
+import { devolverALaIaSiToca } from "@/server/inbox/reactivacion";
+import { registrarReaccionWhatsApp } from "@/server/inbox/reacciones";
+import { esReaccionable, type ReaccionDto } from "@/lib/reacciones";
+import { registrarEdicionWhatsApp } from "@/server/inbox/ediciones";
+import { registrarBorradoWhatsApp } from "@/server/inbox/borrados";
+import { payloadPublico, type RemoteMedia } from "@/server/inbox/remote-media";
 import {
   aCitaDto,
   citaDelWebhook,
   resolverCita,
   type CitaEncontrada,
 } from "@/server/inbox/quotes";
-// Módulo de la agencia — contador de mensajes y costo de Meta.
-import { contadorEnabled } from "@/server/contador-mensajes/flag";
-import { registrarAvisoDeMeta } from "@/server/contador-mensajes/store";
+// Módulo de la agencia — recordatorios de cita (botones Confirmo / Reagendar / Cancelar).
 import { leerBotonCita } from "@/lib/recordatorios";
 import { recordatoriosEnabled } from "@/server/recordatorios/flag";
 import { atenderBotonDeCita } from "@/server/recordatorios/respuestas";
+// Módulo de la agencia — contador de mensajes y costo de Meta.
+import { contadorEnabled } from "@/server/contador-mensajes/flag";
+import { registrarAvisoDeMeta } from "@/server/contador-mensajes/store";
 
-/** Tipos de contenido soportados; el resto se ignora sin error. */
+/**
+ * Tipos que la bandeja sabe dibujar y el cerebro sabe leer. 074: el resto ya
+ * no se descarta (ver `tipoDeEntrante`).
+ */
 const SUPPORTED_TYPES = new Set([
   "text",
   "image",
@@ -53,6 +66,37 @@ const SUPPORTED_TYPES = new Set([
 
 /** #78 — Respuestas de botón: entran como texto (ver `contenidoEntrante`). */
 const BUTTON_REPLY_TYPES = new Set(["button", "interactive"]);
+
+/**
+ * 074 — Lo único que se ignora: eventos que no son un mensaje para el hilo
+ * (avisos del sistema, el saludo de bienvenida, temporales). #196: los
+ * borrados (`revoke`) ya no: marcan el mensaje borrado (`borrados.ts`).
+ */
+const IGNORED_TYPES = new Set(["system", "request_welcome", "ephemeral"]);
+
+/**
+ * 074 — Qué hacer con un mensaje del webhook de WhatsApp según su tipo.
+ *
+ * - `normal`: se guarda y despierta al cerebro, como siempre.
+ * - `sin_vista`: llegó, pero ni la bandeja lo sabe dibujar ni el cerebro leer
+ *   (`unsupported`, encuestas, pedidos del catálogo…). Se guarda SIN su
+ *   contenido —puede traer datos que nadie pidió guardar— para que el equipo
+ *   sepa que llegó y lo abra en el teléfono. No despierta al cerebro.
+ * - `edicion`: cambia un mensaje que ya existe (`ediciones.ts`).
+ * - `borrado`: marca como borrado un mensaje que ya existe (`borrados.ts`).
+ * - `reaccion`: tampoco es un mensaje; tiene su propio camino.
+ * - `ignorar`: no es un mensaje.
+ */
+export function tipoDeEntrante(
+  type: string
+): "normal" | "sin_vista" | "edicion" | "borrado" | "reaccion" | "ignorar" {
+  if (SUPPORTED_TYPES.has(type) || BUTTON_REPLY_TYPES.has(type)) return "normal";
+  if (type === "edit") return "edicion";
+  if (type === "revoke") return "borrado";
+  if (type === "reaction") return "reaccion";
+  if (IGNORED_TYPES.has(type)) return "ignorar";
+  return "sin_vista";
+}
 
 /**
  * #78 — Lo que escribió el cliente, también cuando lo hizo tocando un botón.
@@ -96,7 +140,7 @@ const BINARY_MEDIA_TYPES = new Set([
   "sticker",
 ] as const);
 
-type MediaInput = {
+export type MediaInput = {
   kind: (typeof schema.mediaAsset.$inferSelect)["kind"];
   waMediaId: string | null;
   mimeType: string | null;
@@ -105,6 +149,22 @@ type MediaInput = {
   payload: unknown;
   fetchStatus: "available" | "pending";
 };
+
+/**
+ * 074 — El adjunto de Instagram, Messenger o TikTok: sin id de Graph, con la
+ * URL firmada y su origen en el payload. Se baja en segundo plano al llegar.
+ */
+export function mediaRemota(m: RemoteMedia): MediaInput {
+  return {
+    kind: m.kind,
+    waMediaId: null,
+    mimeType: null,
+    fileName: null,
+    caption: null,
+    payload: { sourceUrl: m.sourceUrl, origen: m.origen },
+    fetchStatus: "pending",
+  };
+}
 
 /**
  * 008 — Extrae el adjunto de un mensaje del webhook (entrante o echo).
@@ -159,7 +219,7 @@ export function mediaInputFrom(msg: WebhookMessage): MediaInput | null {
  * Crea el media_asset de un mensaje recién insertado y dispara la descarga en
  * segundo plano si hay binario. Jamás lanza hacia el webhook (FR-013).
  */
-async function attachMediaAsset(
+export async function attachMediaAsset(
   organizationId: string,
   messageId: string,
   media: MediaInput
@@ -185,7 +245,7 @@ async function attachMediaAsset(
     await db
       .update(schema.message)
       .set({ mediaAssetId: asset.id })
-      .where(eq(schema.message.id, messageId));
+      .where(and(eq(schema.message.organizationId, organizationId), eq(schema.message.id, messageId)));
     if (asset.fetchStatus === "pending") {
       // Descarga in-process, sin bloquear la ingesta; on-demand reintenta.
       // 044: al terminar se avisa a la bandeja, que pintó «descargando…».
@@ -295,8 +355,50 @@ export async function processMessagesValue(value: WebhookValue): Promise<void> {
   }
 
   for (const msg of value.messages ?? []) {
-    if (!SUPPORTED_TYPES.has(msg.type) && !BUTTON_REPLY_TYPES.has(msg.type)) {
-      continue; // reacciones, etc.: ignorar
+    const clase = tipoDeEntrante(msg.type);
+    // 072: la reacción no es un mensaje nuevo: se pega al que reacciona. No
+    // abre la ventana ni despierta al cerebro.
+    if (clase === "reaccion") {
+      await registrarReaccionWhatsApp(organizationId, msg, value.contacts);
+      continue;
+    }
+    if (clase === "ignorar") continue;
+    if (clase === "edicion") {
+      await registrarEdicionWhatsApp(organizationId, msg, {
+        tipo: "cliente",
+        contacts: value.contacts,
+      });
+      continue;
+    }
+    // #196: el cliente borró un mensaje suyo. No es un mensaje nuevo.
+    if (clase === "borrado") {
+      await registrarBorradoWhatsApp(organizationId, msg, {
+        tipo: "cliente",
+        contacts: value.contacts,
+      });
+      continue;
+    }
+    if (clase === "sin_vista") {
+      const quien = resolveIdentity(msg, value.contacts);
+      if (!quien) {
+        console.warn(`[webhook] mensaje ${msg.id} sin identidad utilizable: descartado`);
+        continue;
+      }
+      // Solo el tipo al log: el contenido puede traer datos del cliente.
+      console.log(`[webhook] mensaje ${msg.id} de tipo «${msg.type}»: se guarda sin vista propia`);
+      await ingestInboundMessage({
+        organizationId,
+        identity: quien,
+        waMessageId: msg.id,
+        type: msg.type,
+        text: null,
+        timestamp: msg.timestamp,
+        media: null,
+        replyToWaMessageId: citaDelWebhook(msg),
+        anuncio: anuncioDeWhatsapp(msg.referral),
+        despertar: false,
+      });
+      continue;
     }
     const contenido = contenidoEntrante(msg);
     if (!contenido) {
@@ -360,7 +462,18 @@ export async function processEchoesValue(value: WebhookValue): Promise<void> {
   // Meta documenta `message_echoes`; parser tolerante a `messages` (R1).
   const echoes = value.message_echoes ?? value.messages ?? [];
   for (const echo of echoes) {
-    if (!SUPPORTED_TYPES.has(echo.type)) continue;
+    const clase = tipoDeEntrante(echo.type);
+    // 074: alguien del negocio editó desde el teléfono un mensaje suyo.
+    if (clase === "edicion") {
+      await registrarEdicionWhatsApp(credentials.organizationId, echo, { tipo: "negocio" });
+      continue;
+    }
+    // #196: alguien del negocio borró desde el teléfono un mensaje suyo.
+    if (clase === "borrado") {
+      await registrarBorradoWhatsApp(credentials.organizationId, echo, { tipo: "negocio" });
+      continue;
+    }
+    if (clase !== "normal" && clase !== "sin_vista") continue;
     if (!echo.to) {
       console.warn(`[webhook] echo ${echo.id} sin destinatario: descartado`);
       continue;
@@ -390,6 +503,9 @@ async function ingestManualEcho(
   const conversation = await getOrCreateConversation(organizationId, contact.id);
 
   const waTimestamp = toDate(echo.timestamp);
+  // 074: una tarjeta o encuesta que el negocio mandó desde el teléfono se
+  // guarda sin su contenido, como la del cliente.
+  const sinVista = tipoDeEntrante(echo.type) === "sin_vista";
 
   // Idempotencia dura: los mensajes ya registrados (o echoes repetidos) no
   // duplican efectos — mismo wa_message_id → sin inserción ni handoff extra.
@@ -402,7 +518,7 @@ async function ingestManualEcho(
       waMessageId: echo.id,
       direction: "out",
       type: echo.type,
-      text: echo.text?.body ?? null,
+      text: sinVista ? null : (echo.text?.body ?? null),
       status: "sent",
       origin: "manual",
       // 039: el dueño también cita desde el teléfono.
@@ -414,7 +530,7 @@ async function ingestManualEcho(
   const message = inserted[0];
   if (!message) return; // duplicado
 
-  const mediaInput = mediaInputFrom(echo);
+  const mediaInput = sinVista ? null : mediaInputFrom(echo);
   const asset = mediaInput
     ? await attachMediaAsset(organizationId, message.id, mediaInput)
     : null;
@@ -426,26 +542,9 @@ async function ingestManualEcho(
     .where(eq(schema.conversation.id, conversation.id));
 
   // Pausa automática de la IA, idempotente y atómica (solo si no hay handoff).
-  const paused = await db
-    .update(schema.conversation)
-    .set({
-      aiEnabled: false,
-      handoffAt: new Date(),
-      handoffReason: "manual_reply",
-      updatedAt: new Date(),
-    })
-    .where(
-      and(
-        eq(schema.conversation.id, conversation.id),
-        sql`${schema.conversation.handoffAt} is null`
-      )
-    )
-    .returning();
-  if (paused[0]) {
-    console.log(
-      `[webhook] respuesta manual del dueño en ${conversation.id} — IA pausada (manual_reply)`
-    );
-  }
+  // 068: la misma que usa la Bandeja (`pausa-manual.ts`). 076: anota la hora
+  // en que escribió la persona, la de Meta.
+  await pausarIaPorRespuestaManual(organizationId, conversation.id, waTimestamp);
 
   publish(organizationId, {
     type: "message.new",
@@ -478,6 +577,13 @@ export async function ingestInboundMessage(input: {
   threadRef?: string | null;
   /** 016/018: el anuncio que abrió la conversación, ya normalizado por el canal. */
   anuncio?: AnuncioDeOrigen | null;
+  /**
+   * 074 — `false` guarda el mensaje sin despertar al cerebro: lo usan las
+   * partes de un grupo de adjuntos que no son la última (nueve fotos juntas
+   * son UN turno, con las nueve en la ráfaga) y lo que el cerebro no sabe
+   * leer. Por defecto, true.
+   */
+  despertar?: boolean;
   /** Módulo de la agencia: false = se guarda pero no se le despacha al agente. */
   despachar?: boolean;
 }): Promise<{ conversationId: string; contactId: string } | null> {
@@ -555,6 +661,8 @@ export async function ingestInboundMessage(input: {
     .where(eq(schema.conversation.id, conversation.id));
 
   await onLeadActivity(organizationId, contact.id, waTimestamp);
+  // 085: el cliente escribió antes de la hora: lo programado se cancela.
+  await cancelarPorEvento(organizationId, conversation.id, "cliente_escribio");
 
   publish(organizationId, {
     type: "message.new",
@@ -571,6 +679,32 @@ export async function ingestInboundMessage(input: {
     type: "conversation.updated",
     data: { conversation: { id: conversation.id } },
   });
+
+  // 074: las partes de un grupo que no son la última, y lo que el cerebro no
+  // sabe leer, se quedan en la bandeja sin abrir un turno.
+  if (input.despertar === false) return { conversationId: conversation.id, contactId: contact.id };
+
+  // Módulo de la agencia: el `/reset` de un número de prueba llega al cerebro
+  // aunque la IA esté en pausa. Para cualquier otra persona no hace nada.
+  await reactivarSiEsReset({
+    organizationId,
+    conversationId: conversation.id,
+    contact,
+    text: input.text,
+  });
+
+  // 076: una pausa vencida, o un traspaso que el equipo dejó de atender, se
+  // levanta con este mensaje del cliente, que es el que abre la ventana. Antes
+  // del despacho, que lee la conversación ya sin pausa.
+  if (!conversation.aiEnabled || conversation.handoffAt) {
+    const vuelta = await devolverALaIaSiToca(organizationId, conversation.id);
+    if (vuelta) {
+      publish(organizationId, {
+        type: "conversation.updated",
+        data: { conversation: { id: conversation.id } },
+      });
+    }
+  }
 
   // 036 — Quien contesta es el cerebro conectado; sin él, una persona. El
   // 025: `message.id` es lo que el despacho le debe al cerebro.
@@ -617,7 +751,9 @@ export function serializeMessage(
   m: typeof schema.message.$inferSelect,
   media: typeof schema.mediaAsset.$inferSelect | null = null,
   /** 039: el mensaje citado ya resuelto (`resolverCitas`); null si no está. */
-  cita: CitaEncontrada | null = null
+  cita: CitaEncontrada | null = null,
+  /** 072: sus reacciones (`reaccionesDe`); un mensaje nuevo no tiene. */
+  reactions: ReaccionDto[] = []
 ) {
   return {
     id: m.id,
@@ -639,12 +775,22 @@ export function serializeMessage(
           fileSize: media.fileSize,
           caption: media.caption,
           fetchStatus: media.fetchStatus,
-          payload: media.payload,
+          // 074: sin la URL firmada de origen de los canales sociales.
+          payload: payloadPublico(media.payload),
         }
       : null,
     /** 039: se le puede responder citando (tiene id en la plataforma). */
     quotable: Boolean(m.waMessageId),
     replyTo: m.replyToWaMessageId ? aCitaDto(cita) : null,
+    /** 072: tiene id en la plataforma con el que se puede reaccionar. */
+    reactable: esReaccionable(m),
+    reactions,
+    /** 074: hora de la última edición, o null si nunca se editó. */
+    editedAt: m.editedAt ? m.editedAt.toISOString() : null,
+    /** 074: lo que decía antes de la primera edición. */
+    originalText: m.editedAt ? m.originalText : null,
+    /** #196: hora en que quien lo mandó lo borró en WhatsApp, o null. */
+    deletedAt: m.deletedAt ? m.deletedAt.toISOString() : null,
     createdAt: (m.waTimestamp ?? m.createdAt).toISOString(),
   };
 }
