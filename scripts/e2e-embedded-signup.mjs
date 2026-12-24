@@ -209,7 +209,7 @@ async function ajustesEnElNavegador() {
     const { page } = await paginaDeAjustes(browser);
     const form = page.getByRole("form", { name: texto("App de Meta", "App da Meta") });
     await form.waitFor();
-    ok("sin app se ve el formulario y no el botón", (await form.isVisible()) && !(await page.getByRole("button", { name: texto("Conectar con Meta", "Conectar com a Meta") }).isVisible()));
+    ok("sin app se ve el formulario y no el botón", (await form.isVisible()) && !(await page.getByRole("button", { name: BOTON_API }).isVisible()));
     ok("con el dominio a pegar en Meta", (await form.textContent())?.includes(new URL(BASE).host) === true);
     await page.getByLabel("App ID").fill(APP_ID);
     await page.getByLabel("Configuration ID").fill(CONFIG_ID);
@@ -218,7 +218,7 @@ async function ajustesEnElNavegador() {
     const aviso = page.getByRole("status").filter({ hasText: texto("App de Meta guardada y verificada.", "App da Meta salvo e verificado.") });
     await aviso.waitFor({ timeout: 30000 });
     ok("guarda y avisa que Meta la verificó (CA-2)", await aviso.isVisible());
-    const boton = page.getByRole("button", { name: texto("Conectar con Meta", "Conectar com a Meta") });
+    const boton = page.getByRole("button", { name: BOTON_API });
     await boton.waitFor();
     ok("aparece el botón «Conectar con Meta»", await boton.isVisible());
     const linea = page.getByText(APP_NAME);
@@ -534,6 +534,10 @@ const ALTA_COEX = {
   iframe: IFRAME_DE_META("FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING", { waba_id: WABA_COEX_UI }),
 };
 
+// La coexistencia propia cambia el botón «Conectar con Meta» por dos.
+const BOTON_APP = "Conectar mi WhatsApp Business";
+const BOTON_API = "Conectar un número solo para la API";
+
 async function abrirNavegador() {
   const candidatos = [
     "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",
@@ -591,7 +595,7 @@ async function enElNavegador() {
       body: JSON.stringify({ override_callback_uri: `https://${hostAnterior}/api/webhooks/wa/secreto-ui` }),
     });
     const coex = await paginaDeAjustes(browser, ALTA_COEX);
-    const botonCoex = coex.page.getByRole("button", { name: texto("Conectar con Meta", "Conectar com a Meta") });
+    const botonCoex = coex.page.getByRole("button", { name: BOTON_APP });
     await botonCoex.waitFor();
     await coex.page.getByText(texto("Si conectas el número de tu app WhatsApp Business", "Se você conectar o número do seu app WhatsApp Business")).waitFor();
     ok("la tarjeta explica qué cambia en la app", true);
@@ -600,7 +604,7 @@ async function enElNavegador() {
     const exitoCoex = coex.page.getByRole("status").filter({ hasText: "Conectado +52 1 462 000 0002" });
     await exitoCoex.waitFor({ timeout: 60000 });
     const textoCoex = (await exitoCoex.textContent()) ?? "";
-    ok("termina y dice que sigue en la app del teléfono", textoCoex.includes(texto("Sigue funcionando en la app WhatsApp Business", "Continua funcionando no app WhatsApp Business")), textoCoex);
+    ok("termina y dice que sigue en la app del teléfono", textoCoex.includes("sin sacarlo de la app de WhatsApp Business"), textoCoex);
     ok("sin PIN que mostrar", !textoCoex.includes(texto("PIN de verificación", "PIN da verificação")), textoCoex);
     ok(
       "083: avisa que los mensajes iban a la otra instancia y ahora llegan aquí",
@@ -617,8 +621,8 @@ async function enElNavegador() {
     const opcionesCoex = await coex.page.evaluate(() => window.__fb.login);
     ok(
       "FB.login abre la variante de coexistencia",
-      opcionesCoex?.extras?.featureType === "whatsapp_business_app_onboarding" &&
-        opcionesCoex?.extras?.sessionInfoVersion === "3",
+      // La propia abre la v5, la que está en línea; Kevin usa la v4 con `featureType`.
+      opcionesCoex?.extras?.version === "v5" && !("sessionInfoVersion" in opcionesCoex.extras),
       JSON.stringify(opcionesCoex?.extras)
     );
     await coex.page.getByText(texto("Funciona junto con la app WhatsApp Business de tu teléfono", "Funciona junto com o app WhatsApp Business do seu celular")).waitFor();
@@ -634,7 +638,7 @@ async function enElNavegador() {
 
     console.log("\n== En el navegador: un número nuevo ==");
     const { page } = await paginaDeAjustes(browser);
-    const boton = page.getByRole("button", { name: texto("Conectar con Meta", "Conectar com a Meta") });
+    const boton = page.getByRole("button", { name: BOTON_API });
     await boton.waitFor();
     ok("idioma del documento y SDK", await page.locator("html").getAttribute("lang") === locale && await page.locator(`script[src*="connect.facebook.net/${locale === "pt-BR" ? "pt_BR" : "es_LA"}/"]`).count() === 1);
     ok("la tarjeta y el botón aparecen", await boton.isVisible());
