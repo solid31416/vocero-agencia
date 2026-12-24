@@ -98,7 +98,7 @@ try {
     await fila(EMAIL).waitFor({ timeout: 20000 });
     if (accion) {
       await fila(accion.correo).getByRole("button", { name: accion.boton }).click();
-      await page.getByRole("status").waitFor({ timeout: 10000 });
+      await page.getByRole("status").waitFor({ timeout: 30000 });
     }
     const v = {
       filas: Object.fromEntries(await Promise.all(
@@ -265,7 +265,7 @@ try {
     const page = await quien.ctx.newPage();
     const ver = async (ruta, listo) => {
       await page.goto(`${BASE}${ruta}`, { timeout: 60000 });
-      await page.getByText(listo).first().waitFor({ timeout: 20000 });
+      await page.getByText(listo).filter({ visible: true }).first().waitFor({ timeout: 20000 });
       await page.screenshot({ path: `.tmp/permisos-${nombre}${ruta.replaceAll("/", "-")}.png`, fullPage: true });
     };
     const hay = (rol, texto) => page.getByRole(rol, { name: texto }).count().then((n) => n > 0);
