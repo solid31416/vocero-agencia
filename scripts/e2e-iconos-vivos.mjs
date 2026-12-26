@@ -32,7 +32,10 @@ if (!r.ok()) throw new Error(`no pude entrar: ${r.status()}`);
 await pide("/api/seed/demo");
 const guardada = await c0.storageState();
 
-const TEMPS = ["caliente", "tibia", "fria"];
+// No todos los CRM tienen termómetro: sin él, solo se prueba el reloj.
+const conTermometro = (await c0.request.get(`${BASE}/api/termometro`)).status() !== 404;
+console.log(`       termómetro: ${conTermometro ? "sí" : "no tiene"}`);
+const TEMPS = conTermometro ? ["caliente", "tibia", "fria"] : [];
 const ESPERAS = [2, 8, 40]; // quieto, ámbar y rojo
 /** Copias de la bandeja para ver muchas filas a la vez. */
 async function abrir({ copias = 1, ...opciones } = {}) {
@@ -42,7 +45,8 @@ async function abrir({ copias = 1, ...opciones } = {}) {
   p.on("pageerror", (e) => errores.push(e.message.slice(0, 200)));
   let ids = [];
   await p.route(/\/api\/conversations(\?.*)?$/, async (ruta) => {
-    const res = await ruta.fetch();
+    const res = await ruta.fetch().catch(() => null);
+    if (!res) return; // la página se cerró a media respuesta
     const cuerpo = await res.json();
     const lista = cuerpo.conversations ?? cuerpo;
     const base = Date.now();
@@ -73,7 +77,7 @@ async function abrir({ copias = 1, ...opciones } = {}) {
   await p.locator('[data-icono-vivo="reloj-rojo"]').first().waitFor();
   // La lista llega primero y la temperatura después, al avisarle que cambió.
   await p.evaluate(() => window.dispatchEvent(new Event("termometro:cambio")));
-  await p.locator('[data-icono-vivo="caliente"]').first().waitFor();
+  if (conTermometro) await p.locator('[data-icono-vivo="caliente"]').first().waitFor();
   return p;
 }
 /** Cuántas partes se están moviendo y cada cuánto se repiten. */
@@ -102,11 +106,14 @@ try {
   const aviso = p.locator('[data-esperando-aviso] [data-icono-vivo="reloj-rojo"]');
   ok("aviso de los 15 minutos: con su reloj", await aviso.waitFor({ timeout: 6000 }).then(() => true, () => false));
   await foto(p, "iconos-claro");
-  await p.locator("[data-temperatura]").first().click();
-  const barra = p.locator("[data-termometro-barra]");
-  await barra.getByRole("button", { name: "Cambiar" }).click();
-  ok("al corregir a mano salen los tres", (await barra.locator("[data-icono-vivo]").count()) === 3);
-  await foto(p, "iconos-chat");
+  if (conTermometro) {
+    await p.locator("[data-temperatura]").first().click();
+    const barra = p.locator("[data-termometro-barra]");
+    await barra.getByRole("button", { name: "Cambiar" }).click();
+    ok("al corregir a mano salen los tres", (await barra.locator("[data-icono-vivo]").count()) === 3);
+    await foto(p, "iconos-chat");
+  }
+  await p.unrouteAll({ behavior: "ignoreErrors" });
   await p.context().close();
 
   const q = await abrir({ reducedMotion: "reduce" });
@@ -129,7 +136,7 @@ try {
     return Math.round((((await lee()) - a) / 3) * 100);
   };
   const muchas = await abrir({ copias: 12 });
-  const filas = await muchas.locator("[data-temperatura]").count();
+  const filas = await muchas.locator('[data-icono-vivo^="reloj"]').count();
   const con = await uso(muchas);
   await muchas.emulateMedia({ reducedMotion: "reduce" });
   const sin = await uso(muchas);
