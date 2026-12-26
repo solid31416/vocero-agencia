@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Bot, UserRound } from "lucide-react";
+import { UserRound } from "lucide-react";
+import { IconoIa } from "@/components/ui/iconos-vivos";
 import { cn } from "@/lib/utils";
 import type { ConversationDto } from "@/lib/types";
 
@@ -96,7 +97,7 @@ export function IaRapida({
         {traspaso ? (
           <UserRound className="h-3.5 w-3.5" strokeWidth={1.8} aria-hidden />
         ) : (
-          <Bot className="h-3.5 w-3.5" strokeWidth={1.8} aria-hidden />
+          <IconoIa activa={activa} className="h-3.5 w-3.5" />
         )}
         <span className="whitespace-nowrap">{texto}</span>
       </button>

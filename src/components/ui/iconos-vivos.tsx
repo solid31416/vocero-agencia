@@ -3,7 +3,8 @@ import type { NivelEspera } from "@/lib/esperando";
 
 /**
  * Módulo de la agencia — íconos que se mueven porque dicen algo: qué tan cerca
- * está un cliente de comprar y cuánto lleva esperando. Van dibujados aquí (y no
+ * está un cliente de comprar, cuánto lleva esperando, si la IA lo atiende, que llegó
+ * un mensaje o que ya leyeron el tuyo. Van dibujados aquí (y no
  * como emoji) para poder mover cada parte por separado; las animaciones están
  * en `src/app/movimiento.css`. Son adorno: el texto de al lado dice lo mismo.
  */
@@ -82,6 +83,91 @@ export function RelojArena({ nivel, className }: { nivel: NivelEspera; className
         <path className="mov-arena-hilo" strokeWidth={1.2} d="M12 10.5V20" />
         <path d="M5 22h14M5 2h14M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2" />
       </g>
+    </svg>
+  );
+}
+
+/**
+ * El robot de «IA activa»: despierto mira a los lados y parpadea; en pausa
+ * duerme, quieto. Así se nota de reojo si la IA está contestando este chat.
+ */
+export function IconoIa({ activa, className }: { activa: boolean; className?: string }) {
+  return (
+    <svg
+      {...TRAZO}
+      strokeWidth={1.8}
+      data-icono-vivo={activa ? "ia-activa" : "ia-pausa"}
+      className={cn("mov-vivo shrink-0", className)}
+    >
+      <path className={activa ? "mov-bot-antena" : undefined} d="M12 8V4H8" />
+      <rect width="16" height="12" x="4" y="8" rx="2" />
+      <path d="M2 14h2M20 14h2" />
+      {activa ? (
+        <path className="mov-bot-ojos" strokeWidth={2.2} d="M9 13v2M15 13v2" />
+      ) : (
+        <>
+          <path d="M8 14.4h2.2M13.8 14.4H16" />
+          <path strokeWidth={1.5} d="M16.6 1.6h3.6l-3.6 3.8h3.6" />
+        </>
+      )}
+    </svg>
+  );
+}
+
+/**
+ * Campana que repica al montarse si `suena`: para repetirlo, cámbiale la `key`.
+ * `veces` es cuántos repiques da antes de quedarse quieta.
+ */
+export function Campana({ suena, veces = 1, className }: { suena: boolean; veces?: number; className?: string }) {
+  return (
+    <svg
+      {...TRAZO}
+      strokeWidth={1.8}
+      data-icono-vivo={suena ? "campana-suena" : "campana"}
+      className={cn("mov-vivo shrink-0", className)}
+      style={suena ? ({ "--repiques": veces } as React.CSSProperties) : undefined}
+    >
+      <path className={suena ? "mov-badajo" : undefined} d="M10.268 21a2 2 0 0 0 3.464 0" />
+      <path
+        className={suena ? "mov-campana" : undefined}
+        d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"
+      />
+    </svg>
+  );
+}
+
+/**
+ * Enviado (una), entregado (dos) y leído (dos azules). Con `cambio`, la segunda
+ * se dibuja al entregarse y el azul se pinta encima al leerse; sin él, quietas:
+ * al abrir un chat no se mueven todas a la vez.
+ */
+export function Palomitas({
+  estado,
+  cambio,
+  className,
+}: {
+  estado: "sent" | "delivered" | "read";
+  cambio: boolean;
+  className?: string;
+}) {
+  const leido = estado === "read";
+  const dibuja = (retraso?: boolean) => (cambio ? cn("mov-tilde", retraso && "mov-tilde-2") : undefined);
+  return (
+    <svg
+      {...TRAZO}
+      strokeWidth={1.7}
+      data-icono-vivo={`palomita-${estado}`}
+      className={cn("mov-vivo shrink-0", leido ? "text-[#53bdeb]" : "text-text-4", className)}
+    >
+      {estado === "sent" ? (
+        <path className={dibuja()} pathLength={1} d="M20 6 9 17l-5-5" />
+      ) : (
+        <>
+          {leido && cambio && <path stroke="var(--text-4)" d="M18 6 7 17l-5-5m20-2-7.5 7.5L13 16" />}
+          <path className={leido ? dibuja() : undefined} pathLength={1} d="M18 6 7 17l-5-5" />
+          <path className={dibuja(leido)} pathLength={1} d="m22 10-7.5 7.5L13 16" />
+        </>
+      )}
     </svg>
   );
 }

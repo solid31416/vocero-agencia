@@ -7,7 +7,8 @@ import { useEnCliente } from "@/components/use-navegador";
 import { useCargar } from "@/components/use-cargar";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { AlertTriangle, Bell, BellOff, LogOut, X } from "lucide-react";
+import { AlertTriangle, BellOff, LogOut, X } from "lucide-react";
+import { Campana } from "@/components/ui/iconos-vivos";
 import { BrandTile } from "@/components/brand-mark";
 import { BotonInstalar } from "@/components/pwa";
 import { BotonActivarAvisos } from "@/components/activar-avisos";
@@ -124,6 +125,8 @@ export function AppNav({
   const sonidoAlMontar = useMemo(() => (enCliente ? sonidoActivado() : true), [enCliente]);
   const [sonidoElegido, setSonido] = useState<boolean | null>(null);
   const sonido = sonidoElegido ?? sonidoAlMontar;
+  // Cuántas veces ha sonado: cada cambio hace repicar la campana otra vez.
+  const [repiques, setRepiques] = useState(0);
 
   const contar = useCallback((lista: ConversacionDeLista[]) => {
     setUnread(lista.reduce((a, c) => a + c.unreadCount, 0));
@@ -189,7 +192,10 @@ export function AppNav({
   useEvents({
     onMessageNew: async ({ conversationId, message }) => {
       const m = message as Parameters<typeof cuerpoAviso>[0] & { direction?: string };
-      if (debeSonar({ direction: m.direction, conversationId })) reproducirAviso();
+      if (debeSonar({ direction: m.direction, conversationId })) {
+        reproducirAviso();
+        setRepiques((n) => n + 1);
+      }
       // 056 · D2 — Se decide ANTES de releer la lista: lo que cuenta es si el
       // operador miraba cuando llegó.
       const avisar = debeAvisarSistema({
@@ -266,6 +272,7 @@ export function AppNav({
         const v = !sonido;
         setSonido(v);
         guardarSonido(v);
+        if (v) setRepiques((n) => n + 1);
       }}
       aria-label={sonido ? tr("Sonido de mensajes: activado") : tr("Sonido de mensajes: silenciado")}
       aria-pressed={sonido}
@@ -273,7 +280,7 @@ export function AppNav({
       className="rounded p-1 text-text-3 transition-colors hover:text-foreground"
     >
       {sonido ? (
-        <Bell className="h-4 w-4" strokeWidth={1.7} />
+        <Campana key={repiques} suena={repiques > 0} className="h-4 w-4" />
       ) : (
         <BellOff className="h-4 w-4" strokeWidth={1.7} />
       )}
