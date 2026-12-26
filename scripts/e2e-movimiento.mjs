@@ -2,8 +2,8 @@
  * Prueba en pantalla del movimiento del CRM (módulo de la agencia): la silueta
  * al cargar, el aviso al guardar y el festejo de una venta ganada.
  *
- * Crea una cuenta y carga la demo: úsala SOLO contra una base de ensayo, con
- * AGENDA, COTIZACIONES, PEDIDOS y CATALOGO_PAQUETES encendidas.
+ * Es la misma en todos los CRM. Crea una cuenta y carga la demo: úsala SOLO
+ * contra una base de ensayo, con ESPERA_HUMANO y los módulos del CRM encendidos.
  *   APP_BASE_URL=http://localhost:3400 CAPTURAS=carpeta node scripts/e2e-movimiento.mjs
  */
 import { chromium } from "playwright";
@@ -72,24 +72,35 @@ async function carga(ruta, patron, tipo, nombre, nunca) {
 }
 
 try {
-  await Promise.all([
-    carga("/pipeline", "**/api/pipeline/board", "tablero", "pipeline"),
-    carga("/contacts", "**/api/contacts?**", "tarjetas", "contactos", "Sin contactos"),
-    carga("/inbox", "**/api/conversations**", "chats", "bandeja"),
-  ]);
-  await Promise.all([
-    carga("/cotizaciones", "**/api/cotizaciones**", "tarjetas", "cotizaciones"),
-    carga("/pedidos", "**/api/pedidos**", "tarjetas", "reservas"),
-    carga("/paquetes", "**/api/paquetes**", "tarjetas", "paquetes"),
-    carga("/agent", "**/api/agent/profile", "tarjetas", "agente"),
-  ]);
+  // Cada CRM tiene sus módulos: solo se prueban las pantallas que existen.
+  const PANTALLAS = [
+    ["/pipeline", "**/api/pipeline/board", "tablero", "pipeline"],
+    ["/contacts", "**/api/contacts?**", "tarjetas", "contactos", "Sin contactos"],
+    ["/inbox", "**/api/conversations**", "chats", "bandeja"],
+    ["/agent", "**/api/agent/profile", "tarjetas", "agente"],
+    ["/cotizaciones", "**/api/cotizaciones**", "tarjetas", "cotizaciones"],
+    ["/pedidos", /\/api\/(pedidos|orders)/, "tarjetas", "pedidos"],
+    ["/paquetes", "**/api/paquetes**", "tarjetas", "paquetes"],
+    ["/bookings/por-marcar", "**/api/bookings/sin-cerrar", "tarjetas", "por marcar"],
+    ["/contacts/frecuentes", "**/api/frecuentes**", "tarjetas", "frecuentes"],
+    ["/pedidos/frecuentes", "**/api/frecuentes**", "tarjetas", "clientes frecuentes"],
+  ];
+  const hay = [];
+  for (const x of PANTALLAS) if ((await p.request.get(BASE + x[0], { maxRedirects: 0 })).status() === 200) hay.push(x);
+  console.log(`       pantallas: ${hay.map((x) => x[3]).join(", ")}`);
+  for (let i = 0; i < hay.length; i += 3) await Promise.all(hay.slice(i, i + 3).map((x) => carga(...x)));
 
-  // ── Guardar
-  await p.goto(`${BASE}/settings/cotizaciones`);
-  await p.getByRole("button", { name: "Condiciones" }).or(p.getByRole("tab", { name: "Condiciones" })).first().click();
-  const guardar = p.getByRole("button", { name: /^Guardar/ }).first();
+  // ── Guardar: la tarjeta «Nadie ha contestado» está en todos los CRM (ESPERA_HUMANO=on)
+  const espera = p.locator("[data-espera-card]");
+  for (const ruta of ["/settings/ai", "/settings/templates?pestana=avisos"]) {
+    await p.goto(BASE + ruta);
+    if (await espera.waitFor({ timeout: 5000 }).then(() => true, () => false)) break;
+  }
+  const interruptor = espera.getByRole("switch").first();
+  if ((await interruptor.getAttribute("aria-checked")) === "false") await interruptor.click();
+  const guardar = espera.getByRole("button", { name: /^Guardar/ }).first();
   await guardar.click();
-  const bien = p.locator('[data-aviso-guardar="ok"]').first();
+  const bien = espera.locator('[data-aviso-guardar="ok"]').first();
   await bien.waitFor({ timeout: 8000 });
   await p.waitForTimeout(400);
   await foto(p, "guardado");
