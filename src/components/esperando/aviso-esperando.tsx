@@ -3,7 +3,7 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Bell, BellOff, X } from "lucide-react";
+import { BellOff, X } from "lucide-react";
 import {
   claveDeEspera,
   guardarAvisadas,
@@ -20,7 +20,7 @@ import {
   type NivelEspera,
 } from "@/lib/esperando";
 import { urlDeConversacion } from "@/lib/avisos-sistema";
-import { RelojArena } from "@/components/ui/iconos-vivos";
+import { Campana, RelojArena } from "@/components/ui/iconos-vivos";
 import { cn } from "@/lib/utils";
 import {
   abrirConversacionDeAviso,
@@ -108,6 +108,8 @@ export function AvisoEsperando({
   if (aviso && vigentes && vigentes.length === 0) setAviso(null);
 
   const sonido = ajuste.sonido;
+  // Cada aviso nuevo vuelve a montar la campana, y con eso repica.
+  const llamada = aviso?.map((e) => e.id).join(" ") ?? "";
   const botonSonido = (
     <button
       type="button"
@@ -118,7 +120,11 @@ export function AvisoEsperando({
       data-esperando-sonido
       className="shrink-0 rounded-md p-1 opacity-80 hover:bg-black/5 hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:hover:bg-white/10"
     >
-      {sonido ? <Bell className="h-4 w-4" strokeWidth={1.8} /> : <BellOff className="h-4 w-4" strokeWidth={1.8} />}
+      {sonido ? (
+        <Campana key={llamada} suena={llamada !== ""} veces={3} className="h-4 w-4" />
+      ) : (
+        <BellOff className="h-4 w-4" strokeWidth={1.8} />
+      )}
     </button>
   );
 

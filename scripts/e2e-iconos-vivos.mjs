@@ -1,6 +1,7 @@
 /**
  * Prueba en pantalla de los íconos vivos (módulo de la agencia): la llama, el
- * sol y el copo de la temperatura, y el reloj de arena de quien espera.
+ * sol y el copo de la temperatura, el reloj de arena de quien espera, el robot
+ * de «IA activa», la campana y las palomitas del mensaje.
  *
  * La temperatura y la espera se ponen al vuelo en lo que contesta el servidor:
  * no hace falta IA ni esperar minutos. Crea una cuenta y carga la demo: úsala
@@ -38,12 +39,36 @@ console.log(`       termómetro: ${conTermometro ? "sí" : "no tiene"}`);
 const TEMPS = conTermometro ? ["caliente", "tibia", "fria"] : [];
 const ESPERAS = [2, 8, 40]; // quieto, ámbar y rojo
 /** Copias de la bandeja para ver muchas filas a la vez. */
-async function abrir({ copias = 1, ...opciones } = {}) {
+async function abrir({ copias = 1, enVivo = false, ...opciones } = {}) {
   const c = await nav.newContext({ viewport: { width: 1360, height: 820 }, locale: "es-MX", storageState: guardada, ...opciones });
   const p = await c.newPage();
   p.setDefaultTimeout(9000);
   p.on("pageerror", (e) => errores.push(e.message.slice(0, 200)));
   let ids = [];
+  // El tiempo real, en nuestras manos: `avisa(tipo, datos)` hace de servidor.
+  if (enVivo)
+    await p.addInitScript(() => {
+      const abiertas = new Set();
+      window.EventSource = class extends EventTarget {
+        static OPEN = 1;
+        static CLOSED = 2;
+        readyState = 1;
+        constructor() {
+          super();
+          abiertas.add(this);
+          setTimeout(() => {
+            const e = new Event("open");
+            this.onopen?.(e);
+            this.dispatchEvent(e);
+          });
+        }
+        close() {
+          this.readyState = 2;
+          abiertas.delete(this);
+        }
+      };
+      window.avisa = (tipo, datos) => abiertas.forEach((x) => x.dispatchEvent(new MessageEvent(tipo, { data: JSON.stringify(datos) })));
+    });
   await p.route(/\/api\/conversations(\?.*)?$/, async (ruta) => {
     const res = await ruta.fetch().catch(() => null);
     if (!res) return; // la página se cerró a media respuesta
@@ -116,7 +141,70 @@ try {
   await p.unrouteAll({ behavior: "ignoreErrors" });
   await p.context().close();
 
-  const q = await abrir({ reducedMotion: "reduce" });
+  // ── Robot, campana y palomitas
+  const chats = (await (await c0.request.get(`${BASE}/api/conversations`)).json()).conversations;
+  const jorge = chats.find((x) => x.contact.name === "Jorge Castillo");
+  const otro = chats.find((x) => x.id !== jorge.id);
+  const hilo0 = await (await c0.request.get(`${BASE}/api/conversations/${jorge.id}/messages`)).json();
+  const mio = (hilo0.messages ?? hilo0).filter((m) => m.direction === "out").at(-1);
+  const abrirChat = async (pg) => {
+    await pg.getByText("Jorge Castillo").first().click();
+    await pg.locator('[data-icono-vivo^="ia-"]').first().waitFor();
+    await pg.locator('[data-icono-vivo^="palomita-"]').first().waitFor();
+  };
+  /** Cambia el estado del mensaje y cuenta los trazos que se dibujan. */
+  const estado = (pg, status) =>
+    pg.evaluate(
+      async ([conversationId, messageId, st]) => {
+        window.avisa("message.status", { conversationId, messageId, status: st });
+        await new Promise((s) => setTimeout(s, 60));
+        const s = [...document.querySelectorAll(`[data-icono-vivo="palomita-${st}"]`)].at(-1);
+        return s ? { trazos: s.getAnimations({ subtree: true }).length, color: getComputedStyle(s).color } : null;
+      },
+      [jorge.id, mio.id, status]
+    );
+  const z = await abrir({ enVivo: true });
+  await abrirChat(z);
+  const alAbrir = await z.evaluate(() => [...document.querySelectorAll('[data-icono-vivo^="palomita-"]')].flatMap((s) => s.getAnimations({ subtree: true })).length);
+  ok("palomitas: al abrir el chat, quietas", alAbrir === 0, `${alAbrir} en movimiento`);
+  const pasos = [await estado(z, "sent"), await estado(z, "delivered"), await estado(z, "read")];
+  ok("palomitas: enviada, entregada y leída se dibujan al cambiar", pasos.map((x) => x?.trazos).join() === "1,1,2" && pasos[2].color === "rgb(83, 189, 235)", JSON.stringify(pasos));
+
+  const despierto = await vida(z, "ia-activa");
+  ok("robot: con la IA activa mira y parpadea", despierto.partes === 2 && despierto.ancho === 14, JSON.stringify(despierto));
+  await foto(z, "robot-activa");
+  await z.locator('button:has([data-icono-vivo="ia-activa"])').first().click();
+  await z.getByRole("button", { name: "1 hora" }).click();
+  await z.locator('[data-icono-vivo="ia-pausa"]').first().waitFor();
+  ok("robot: en pausa duerme, quieto", (await vida(z, "ia-pausa")).partes === 0);
+  await foto(z, "robot-pausa");
+  await z.locator('button:has([data-icono-vivo="ia-pausa"])').first().click();
+  ok("robot: al reanudar, despierta", await z.locator('[data-icono-vivo="ia-activa"]').first().waitFor().then(() => true, () => false));
+
+  const campana = z.locator('button[aria-label^="Sonido de mensajes"]').locator("visible=true").locator("[data-icono-vivo]");
+  const antes = await campana.getAttribute("data-icono-vivo");
+  const llega = (conversationId) => z.evaluate((id) => window.avisa("message.new", { conversationId: id, message: { id: "x", direction: "in", type: "text", text: "hola" } }), conversationId);
+  const repica = () => campana.evaluate((s) => s.getAnimations({ subtree: true }).filter((x) => x.playState === "running").length);
+  await llega(otro.id);
+  await z.waitForTimeout(150);
+  const suena = await repica();
+  await foto(z, "campana");
+  await z.waitForTimeout(1500);
+  const calla = await repica();
+  await llega(otro.id);
+  await z.waitForTimeout(150);
+  ok("campana: repica con cada mensaje y se queda quieta", antes === "campana" && suena === 2 && calla === 0 && (await repica()) === 2, JSON.stringify({ antes, suena, calla }));
+  const deEspera = await z.locator("[data-esperando-cintillo] .mov-campana").first().evaluate((x) => getComputedStyle(x).animationIterationCount).catch(() => "no está");
+  ok("campana del aviso de espera: tres repiques", deEspera === "3", deEspera);
+  await z.unrouteAll({ behavior: "ignoreErrors" });
+  await z.context().close();
+
+  const q = await abrir({ reducedMotion: "reduce", enVivo: true });
+  await abrirChat(q);
+  await estado(q, "delivered");
+  await estado(q, "read");
+  await q.evaluate((id) => window.avisa("message.new", { conversationId: id, message: { id: "x", direction: "in", type: "text", text: "hola" } }), otro.id);
+  await q.waitForTimeout(200);
   const movidas = await q.evaluate(() => [...document.querySelectorAll("[data-icono-vivo]")].flatMap((s) => s.getAnimations({ subtree: true })).length);
   const hilo = await q.locator('[data-icono-vivo="reloj-rojo"] .mov-arena-hilo').first().evaluate((e) => getComputedStyle(e).opacity);
   ok("«menos movimiento»: todo quieto y a la vista", movidas === 0 && hilo === "0", JSON.stringify({ movidas, hilo }));
