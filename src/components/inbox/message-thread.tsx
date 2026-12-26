@@ -8,10 +8,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
   Ban,
-  Check,
   ArrowRightLeft,
   Bot,
-  CheckCheck,
   Clock3,
   Copy,
   FileText,
@@ -26,6 +24,7 @@ import {
   UserRound,
   UserRoundCheck,
 } from "lucide-react";
+import { Palomitas } from "@/components/ui/iconos-vivos";
 import { intercalarNotas, type NotaDto } from "@/lib/notas";
 import type { EventoHiloDto } from "@/lib/eventos-hilo";
 import {
@@ -53,13 +52,17 @@ import {
 } from "./reacciones";
 
 function StatusTicks({ status }: { status: MessageDto["status"] }) {
+  // Solo se dibuja lo que cambia con el chat a la vista (`Palomitas`).
+  const [visto, setVisto] = useState(status);
+  const [cambio, setCambio] = useState(false);
+  if (visto !== status) {
+    setVisto(status);
+    setCambio(true);
+  }
   const cls = "h-[13px] w-[13px]";
   if (status === "pending") return <Clock3 className={cn(cls, "text-text-4")} strokeWidth={1.7} />;
-  if (status === "sent") return <Check className={cn(cls, "text-text-4")} strokeWidth={1.7} />;
-  if (status === "delivered")
-    return <CheckCheck className={cn(cls, "text-text-4")} strokeWidth={1.7} />;
-  if (status === "read")
-    return <CheckCheck className={cn(cls, "text-[#53bdeb]")} strokeWidth={1.7} />;
+  if (status === "sent" || status === "delivered" || status === "read")
+    return <Palomitas key={status} estado={status} cambio={cambio} className={cls} />;
   return <AlertTriangle className={cn(cls, "text-destructive")} strokeWidth={1.7} />;
 }
 

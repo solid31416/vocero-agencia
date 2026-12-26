@@ -183,3 +183,5 @@ Silueta al cargar, aviso al guardar, venta ganada e íconos que se mueven: todo 
 en todos los CRM. `celebrarVenta()` va siempre después de que el servidor confirmó, y solo
 se repite sin parar lo que avisa algo. Pruebas: `scripts/e2e-movimiento.mjs` y
 `scripts/e2e-iconos-vivos.mjs`.
+- En `iconos-vivos.tsx` también están el robot de «IA activa», la campana y las
+  palomitas del chat; las dos últimas se mueven una vez, al cambiar.
