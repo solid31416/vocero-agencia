@@ -3,7 +3,7 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useI18n } from "@/components/i18n-provider";
 import { useSearchParams } from "next/navigation";
-import { Clock3, Hourglass, Inbox, Megaphone, SlidersHorizontal, Search, Sparkles, UserRound, X } from "lucide-react";
+import { Clock3, Inbox, Megaphone, SlidersHorizontal, Search, Sparkles, UserRound, X } from "lucide-react";
 import type { ConversationDto } from "@/lib/types";
 import { etiquetaDeOrigen, titularDeOrigen } from "@/lib/anuncios";
 import { CHANNEL_LABEL, type Channel } from "@/lib/channels";
@@ -34,6 +34,8 @@ import { COLOR_NIVEL } from "@/components/esperando/aviso-esperando";
 import { TEMPERATURAS, TEMPERATURA_INFO, type Temperatura } from "@/lib/termometro";
 import { ChipsTermometro, useTermometro } from "./termometro";
 import { ChipEspera, useAhora, useEspera } from "./espera";
+import { RelojArena } from "@/components/ui/iconos-vivos";
+import { Esqueleto } from "@/components/ui/movimiento";
 
 /* Puntos de etapa: los tokens del tema, no hex copiados del tema claro —
    así siguen al acento white-label y se recalculan en oscuro. */
@@ -588,7 +590,7 @@ export function ConversationList({
             nunca filtran la lista de chats. */}
         {enMensajes && <TituloSeccion>Chats</TituloSeccion>}
         {loading ? (
-          <p className="p-6 text-center text-xs text-text-3">{tr("Cargando…")}</p>
+          <Esqueleto tipo="chats" n={7} texto={tr("Cargando…")} className="px-4" />
         ) : conversations.length === 0 ? (
           <InboxEmptyState
             puedeCargarDemo={puedeCargarDemo}
@@ -719,7 +721,7 @@ export function ConversationList({
                               COLOR_NIVEL[nivelDeEspera(minutos)]
                             )}
                           >
-                            <Hourglass className="h-3 w-3" strokeWidth={1.8} />
+                            <RelojArena nivel={nivelDeEspera(minutos)} className="h-3.5 w-3.5" />
                             {tr("Espera · {v0}", {v0: textoMinutos(minutos)})}
                           </span>
                         ) : (

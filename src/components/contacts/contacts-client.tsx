@@ -31,12 +31,14 @@ import { PriorityBadge } from "@/components/pipeline/priority-picker";
 import { ImportContactsDialog } from "./import-contacts-dialog";
 import { NewContactDialog } from "./new-contact-dialog";
 import { StartConversation } from "./start-conversation";
+import { Esqueleto } from "@/components/ui/movimiento";
 
 export function ContactsClient({ puedeConfigurar }: { puedeConfigurar: boolean }) {
   const { t: tr } = useI18n();
 
   const router = useRouter();
   const [contacts, setContacts] = useState<ContactDto[]>([]);
+  const [cargado, setCargado] = useState(false);
   const [query, setQuery] = useState("");
   const [stage, setStage] = useState("all");
   const [stages, setStages] = useState<string[]>([]);
@@ -69,7 +71,7 @@ export function ContactsClient({ puedeConfigurar }: { puedeConfigurar: boolean }
     if (stage !== "all") params.set("stage", stage);
     if (showArchived) params.set("archived", "true");
     const res = await fetch(`/api/contacts?${params}`).catch(() => null);
-    if (!res?.ok) return;
+    if (!res?.ok) return setCargado(true);
     const data = (await res.json()) as { contacts: ContactDto[] };
     // A quién llamar primero: alta arriba, sin prioridad al final. El orden lo
     // decide esta lista, no el servidor, porque es una preferencia de trabajo y
@@ -79,6 +81,7 @@ export function ContactsClient({ puedeConfigurar }: { puedeConfigurar: boolean }
         (a, b) => priorityRank(a.priority ?? null) - priorityRank(b.priority ?? null)
       )
     );
+    setCargado(true); // junto con los datos: antes, se asomaría «Sin contactos»
   }, [query, stage, showArchived]);
 
   useEffect(() => {
@@ -148,7 +151,9 @@ export function ContactsClient({ puedeConfigurar }: { puedeConfigurar: boolean }
       </header>
 
       <div className="flex-1 overflow-y-auto p-4 sm:p-6">
-        {contacts.length === 0 ? (
+        {!cargado ? (
+          <Esqueleto tipo="tarjetas" n={6} texto={tr("Cargando…")} />
+        ) : contacts.length === 0 ? (
           query.trim() || stage !== "all" ? (
             <EmptyState
               icon={Search}

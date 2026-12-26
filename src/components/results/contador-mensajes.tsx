@@ -20,6 +20,7 @@ import {
   type ResumenDto,
 } from "@/lib/contador-mensajes";
 import { useCargar } from "@/components/use-cargar";
+import { AvisoGuardar } from "@/components/ui/movimiento";
 
 /**
  * Módulo de la agencia (Treviño AI) — Resultados → Mensajes de WhatsApp.
@@ -429,11 +430,7 @@ export function ContadorMensajes() {
                     <Button onClick={() => void guardar()} disabled={guardando}>
                       {guardando ? "Guardando…" : "Guardar"}
                     </Button>
-                    {aviso && (
-                      <span role="status" className={cn("text-sm", aviso.ok ? "text-success-text" : "text-danger-text")}>
-                        {aviso.texto}
-                      </span>
-                    )}
+                    <AvisoGuardar aviso={aviso} />
                   </div>
                 )}
 

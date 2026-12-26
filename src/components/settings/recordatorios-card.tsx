@@ -24,6 +24,7 @@ import {
   type EnvioDto,
 } from "@/lib/recordatorios";
 import { useCargar } from "@/components/use-cargar";
+import { AvisoGuardar } from "@/components/ui/movimiento";
 
 /**
  * Módulo de la agencia (Treviño AI) — Recordatorios de cita, en Ajustes →
@@ -307,11 +308,7 @@ export function RecordatoriosCard() {
             <Button onClick={() => void guardar()} disabled={guardando}>
               {guardando ? "Guardando…" : "Guardar recordatorios"}
             </Button>
-            {aviso && (
-              <span role="status" className={cn("text-sm", aviso.ok ? "text-success-text" : "text-danger-text")}>
-                {aviso.texto}
-              </span>
-            )}
+            <AvisoGuardar aviso={aviso} />
           </div>
         )}
 

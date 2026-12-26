@@ -1,0 +1,205 @@
+/*
+  Movimiento del CRM (módulo de la agencia). Todo lo que se anima vive aquí y en
+  src/components/ui/movimiento.tsx, para no repartirlo por las pantallas.
+
+  El equipo ve esto cientos de veces al día: movimientos cortos y sin rebote.
+  La única excepción es la venta ganada. Solo se animan `transform` y `opacity`.
+  Lo que se repite sin parar es solo lo que avisa algo: temperatura y espera.
+*/
+:root {
+  --mov-entra: cubic-bezier(0.2, 0, 0, 1);
+  --mov-sale: cubic-bezier(0.3, 0, 1, 1);
+  --mov-festejo: cubic-bezier(0.175, 0.885, 0.32, 1.275);
+}
+
+/* ── Carga: la silueta de lo que viene ───────────────────────────── */
+/* Espera 150 ms antes de asomarse: si los datos llegan rápido, no parpadea. */
+.mov-esqueleto {
+  position: relative;
+  overflow: hidden;
+  opacity: 0;
+  animation: mov-aparece 200ms var(--mov-entra) 150ms forwards;
+}
+.mov-esqueleto i {
+  display: block;
+  border-radius: 6px;
+  background: var(--bg-hover);
+}
+/* Un solo brillo para toda la silueta, no uno por renglón. */
+.mov-esqueleto::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    100deg,
+    transparent 30%,
+    color-mix(in srgb, var(--bg) 65%, transparent) 50%,
+    transparent 70%
+  );
+  transform: translateX(-100%);
+  animation: mov-brillo 1.7s ease-in-out 350ms infinite;
+}
+
+/* ── Guardado: la palomita se dibuja; el error se mueve ──────────── */
+.mov-aviso {
+  animation: mov-llega 200ms var(--mov-entra) both;
+}
+.mov-palomita circle {
+  transform-origin: center;
+  animation: mov-crece 200ms var(--mov-entra) both;
+}
+.mov-palomita path {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: mov-dibuja 180ms ease-out 120ms forwards;
+}
+.mov-aviso-error {
+  animation: mov-niega 320ms ease-in-out both;
+}
+
+/* ── Venta ganada ────────────────────────────────────────────────── */
+.mov-venta {
+  animation:
+    mov-venta-entra 320ms var(--mov-festejo) both,
+    mov-venta-sale 200ms var(--mov-sale) 1700ms forwards;
+}
+.mov-trofeo {
+  animation: mov-trofeo 380ms var(--mov-festejo) 90ms both;
+}
+.mov-papelito {
+  opacity: 0;
+  animation: mov-papelito 850ms cubic-bezier(0.15, 0.7, 0.4, 1) var(--espera, 120ms) both;
+}
+
+/* ── Íconos vivos: temperatura del cliente y espera ──────────────── */
+/* Los orígenes van en las medidas del dibujo (24 × 24). */
+.mov-llama {
+  transform-origin: 12px 22px;
+  animation: mov-llama 1.5s ease-in-out infinite;
+}
+.mov-llama-centro {
+  transform-origin: 12px 21px;
+  animation: mov-llama 1s ease-in-out infinite reverse;
+}
+.mov-rayos {
+  animation: mov-rayos 2.8s ease-in-out infinite;
+}
+.mov-nube {
+  animation: mov-nube 4.2s ease-in-out infinite;
+}
+/* Lento a propósito: un cliente frío no corre prisa. */
+.mov-copo {
+  transform-origin: 12px 12px;
+  animation: mov-vuelta 12s linear infinite;
+}
+
+/* Quieto por defecto, con la arena a la mitad. */
+.mov-reloj-giro {
+  transform-origin: 12px 12px;
+}
+.mov-arena-arriba {
+  transform-origin: 12px 10.4px;
+  transform: scaleY(0.55);
+}
+.mov-arena-abajo {
+  transform-origin: 12px 20.8px;
+  transform: scaleY(0.45);
+}
+.mov-arena-hilo {
+  opacity: 0;
+}
+[data-icono-vivo="reloj-ambar"] { --reloj: 5s; }
+[data-icono-vivo="reloj-rojo"] { --reloj: 2.4s; }
+:is([data-icono-vivo="reloj-ambar"], [data-icono-vivo="reloj-rojo"]) {
+  .mov-reloj-giro { animation: mov-reloj-giro var(--reloj) ease-in-out infinite; }
+  .mov-arena-arriba { animation: mov-arena-baja var(--reloj) linear infinite; }
+  .mov-arena-abajo { animation: mov-arena-sube var(--reloj) linear infinite; }
+  .mov-arena-hilo { animation: mov-arena-hilo var(--reloj) linear infinite; }
+}
+
+@keyframes mov-llama {
+  0%, 100% { transform: scale(1) skewX(0); }
+  25% { transform: scale(0.94, 1.06) skewX(-5deg); }
+  50% { transform: scale(1.04, 0.93) skewX(2deg); }
+  75% { transform: scale(0.96, 1.04) skewX(5deg); }
+}
+@keyframes mov-rayos {
+  50% { opacity: 0.35; }
+}
+@keyframes mov-nube {
+  50% { transform: translateX(1.6px); }
+}
+@keyframes mov-vuelta {
+  to { transform: rotate(360deg); }
+}
+/* Media vuelta y el dibujo queda igual que al empezar: no se nota el corte. */
+@keyframes mov-reloj-giro {
+  0%, 80% { transform: rotate(0); }
+  96%, 100% { transform: rotate(180deg); }
+}
+@keyframes mov-arena-baja {
+  0%, 3% { transform: scaleY(1); }
+  76%, 100% { transform: scaleY(0); }
+}
+@keyframes mov-arena-sube {
+  0%, 3% { transform: scaleY(0); }
+  76%, 100% { transform: scaleY(1); }
+}
+@keyframes mov-arena-hilo {
+  0%, 2%, 77%, 100% { opacity: 0; }
+  5%, 72% { opacity: 1; }
+}
+@keyframes mov-aparece {
+  to { opacity: 1; }
+}
+@keyframes mov-brillo {
+  to { transform: translateX(100%); }
+}
+@keyframes mov-llega {
+  from { opacity: 0; transform: translateX(-6px); }
+}
+@keyframes mov-crece {
+  from { opacity: 0; transform: scale(0.6); }
+}
+@keyframes mov-dibuja {
+  to { stroke-dashoffset: 0; }
+}
+@keyframes mov-niega {
+  0% { opacity: 0; transform: translateX(0); }
+  25% { opacity: 1; transform: translateX(-5px); }
+  50% { transform: translateX(4px); }
+  75% { transform: translateX(-2px); }
+  100% { opacity: 1; transform: translateX(0); }
+}
+@keyframes mov-venta-entra {
+  from { opacity: 0; transform: translateY(-14px) scale(0.92); }
+}
+@keyframes mov-venta-sale {
+  to { opacity: 0; transform: translateY(-8px); }
+}
+@keyframes mov-trofeo {
+  from { transform: scale(0.4) rotate(-14deg); }
+}
+@keyframes mov-papelito {
+  0% { opacity: 1; transform: translate(0, 0) rotate(0); }
+  70% { opacity: 1; }
+  100% { opacity: 0; transform: translate(var(--x), var(--y)) rotate(var(--giro)); }
+}
+
+/* Quien pidió menos movimiento ve lo mismo, quieto. globals.css ya acorta las
+   duraciones; aquí se apaga lo que se repite y lo que cruza la pantalla. */
+@media (prefers-reduced-motion: reduce) {
+  /* `!important`: con la duración acortada, lo que se repite parpadearía. */
+  .mov-vivo * {
+    animation: none !important;
+  }
+  .mov-esqueleto::after,
+  .mov-aviso,
+  .mov-aviso-error,
+  .mov-trofeo {
+    animation: none;
+  }
+  .mov-papelito {
+    display: none;
+  }
+}

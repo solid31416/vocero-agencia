@@ -3,7 +3,6 @@
 import { useCallback, useState } from "react";
 import Link from "next/link";
 import { ArrowDown, ArrowUp, Package, Plus, Trash2 } from "lucide-react";
-import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -23,6 +22,7 @@ import {
   type Etapa,
 } from "@/lib/pedidos";
 import { useCargar } from "@/components/use-cargar";
+import { AvisoGuardar } from "@/components/ui/movimiento";
 
 /**
  * Módulo de la agencia (Treviño AI) — Ajustes → Pedidos: las etapas por las
@@ -328,11 +328,7 @@ export function PedidosAjustesClient() {
             <Button onClick={() => void guardar()} disabled={guardando}>
               {guardando ? "Guardando…" : "Guardar pedidos"}
             </Button>
-            {aviso && (
-              <span role="status" className={cn("text-sm", aviso.ok ? "text-success-text" : "text-danger-text")}>
-                {aviso.texto}
-              </span>
-            )}
+            <AvisoGuardar aviso={aviso} />
           </div>
         )}
       </CardContent>

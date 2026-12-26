@@ -9,6 +9,7 @@ import { fechaLegible, type Etapa, type PedidoDto } from "@/lib/pedidos";
 import { formatoDinero } from "@/lib/cotizaciones";
 import { AvancePedido, PedidoTarjeta } from "@/components/pedidos/pedido-tarjeta";
 import { useCargar } from "@/components/use-cargar";
+import { Esqueleto } from "@/components/ui/movimiento";
 
 /**
  * Módulo de la agencia (Treviño AI) — la pantalla «Pedidos»: todos los
@@ -58,7 +59,7 @@ export function PedidosLista({ puedeBorrar = false }: { puedeBorrar?: boolean })
       </header>
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4 sm:p-6">
         {error && <p className="text-sm text-danger-text">No se pudieron cargar los pedidos.</p>}
-        {!datos && !error && <p className="text-sm text-text-3">Cargando…</p>}
+        {!datos && !error && <Esqueleto />}
         {datos && (
           <>
             <div className="flex flex-wrap gap-2">

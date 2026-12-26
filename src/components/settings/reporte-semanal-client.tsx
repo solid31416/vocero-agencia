@@ -3,7 +3,6 @@
 import { useCallback, useState } from "react";
 import Link from "next/link";
 import { BarChart3 } from "lucide-react";
-import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -11,6 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { DIAS_SEMANA, PLANTILLA_REPORTE_SUGERIDA, type ConfigReporte } from "@/lib/reporte-semanal";
 import { useCargar } from "@/components/use-cargar";
+import { AvisoGuardar } from "@/components/ui/movimiento";
 
 /**
  * Módulo de la agencia (Treviño AI) — Ajustes → Reporte semanal: a quién,
@@ -178,11 +178,7 @@ export function ReporteSemanalClient() {
               disabled={ocupado !== null || !datos.config.telefonoDueno}>
               {ocupado === "enviar" ? "Mandando…" : "Mandármelo ahora"}
             </Button>
-            {aviso && (
-              <span role="status" className={cn("text-sm", aviso.ok ? "text-success-text" : "text-danger-text")}>
-                {aviso.texto}
-              </span>
-            )}
+            <AvisoGuardar aviso={aviso} />
           </div>
         )}
       </CardContent>

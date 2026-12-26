@@ -13,6 +13,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { formatoDinero } from "@/lib/cotizaciones";
 import { LEYENDA_POR_DEFECTO, type ConfigVendedor } from "@/lib/vendedor";
 import { useCargar } from "@/components/use-cargar";
+import { AvisoGuardar } from "@/components/ui/movimiento";
 
 /**
  * Módulo de la agencia — Ajustes → Ventas → Vendedor: si el agente vende,
@@ -312,11 +313,7 @@ export function VendedorClient() {
               <Button onClick={() => void guardar()} disabled={guardando || sinCambios}>
                 {guardando ? "Guardando…" : "Guardar"}
               </Button>
-              {aviso && (
-                <p role="status" className={cn("text-sm", aviso.ok ? "text-success-text" : "text-danger-text")}>
-                  {aviso.texto}
-                </p>
-              )}
+              <AvisoGuardar aviso={aviso} />
             </div>
           )}
         </CardContent>

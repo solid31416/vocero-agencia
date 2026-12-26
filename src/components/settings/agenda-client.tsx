@@ -23,6 +23,7 @@ import {
   type ConnectorId,
 } from "@/lib/agenda-connectors";
 import { ConnectorCredentials } from "@/components/settings/connector-credentials";
+import { AvisoGuardar } from "@/components/ui/movimiento";
 
 /**
  * 015 — Ajustes → Agenda: cuándo atiende el negocio y cómo se entrega la
@@ -371,7 +372,7 @@ export function AgendaClient({ puedeConfigurar }: { puedeConfigurar: boolean }) 
           <Button onClick={save} disabled={saving}>
             {saving ? tr("Guardando…") : tr("Guardar")}
           </Button>
-          {saved && <span className="text-sm text-brand-text">{tr("Guardado")}</span>}
+          <AvisoGuardar aviso={saved ? { ok: true, texto: tr("Guardado") } : null} />
           {error && <span className="text-sm text-destructive">{systemText(tr.locale, error)}</span>}
         </div>
       )}

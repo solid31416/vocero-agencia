@@ -10,6 +10,7 @@ import { ESTADO_INFO, formatoDinero, productoPrincipal, type CotizacionDto } fro
 import { pedirAceptar, textoDeAceptada } from "@/components/cotizaciones/aceptar-cotizacion";
 import { EstadoChip } from "@/components/settings/cotizaciones-client";
 import { useCargar } from "@/components/use-cargar";
+import { Esqueleto } from "@/components/ui/movimiento";
 
 /**
  * Módulo de la agencia (Treviño AI) — la pantalla «Cotizaciones» del menú:
@@ -97,7 +98,7 @@ export function CotizacionesLista() {
       </header>
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4 sm:p-6" data-cotizaciones-lista>
         {error && <p className="text-sm text-danger-text">No se pudieron cargar las cotizaciones.</p>}
-        {!datos && !error && <p className="text-sm text-text-3">Cargando…</p>}
+        {!datos && !error && <Esqueleto />}
         {datos && (
           <>
             <div className="flex flex-wrap gap-2">

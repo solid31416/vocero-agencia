@@ -23,6 +23,7 @@ import {
 import { pedirAceptar, textoDeAceptada } from "@/components/cotizaciones/aceptar-cotizacion";
 import { FormasDePago } from "@/components/settings/formas-de-pago";
 import { useCargar } from "@/components/use-cargar";
+import { AvisoGuardar } from "@/components/ui/movimiento";
 
 /**
  * Módulo de la agencia (Treviño AI) — Ajustes → Cotizaciones.
@@ -149,11 +150,7 @@ export function CotizacionesClient() {
       <Button onClick={() => void guardar()} disabled={guardando}>
         {guardando ? "Guardando…" : "Guardar cambios"}
       </Button>
-      {aviso && (
-        <span role="status" className={cn("text-sm", aviso.ok ? "text-success-text" : "text-danger-text")}>
-          {aviso.texto}
-        </span>
-      )}
+      <AvisoGuardar aviso={aviso} />
     </div>
   );
 
@@ -211,11 +208,7 @@ export function CotizacionesClient() {
               Márcalas como aceptadas o rechazadas cuando el cliente conteste. Al marcarla aceptada se crea su pedido
               (si tienes Pedidos encendido).
             </p>
-            {aviso && (
-              <p role="status" className={cn("text-sm", aviso.ok ? "text-success-text" : "text-danger-text")}>
-                {aviso.texto}
-              </p>
-            )}
+            <AvisoGuardar aviso={aviso} />
             {datos.cotizaciones.length === 0 ? (
               <p className="text-sm text-muted-foreground">Todavía no hay ninguna. Se hacen desde la bandeja: «Cotizar».</p>
             ) : (

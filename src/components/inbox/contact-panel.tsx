@@ -38,6 +38,8 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { FichaPanel } from "@/components/ficha-panel";
 import { DeleteConversationDialog } from "./delete-conversation-dialog";
+import { celebrarVenta } from "@/components/ui/movimiento";
+import { ganaVenta } from "@/lib/venta-ganada";
 
 type DuracionPausa = "1h" | "manana" | "indefinida";
 
@@ -169,12 +171,16 @@ export function ContactPanel({
 
   async function moveToStage(stageId: string) {
     if (!leadId || stageId === currentStageId) return;
+    const antes = currentStageId;
     setCurrentStageId(stageId); // optimista
-    await fetch(`/api/pipeline/leads/${leadId}`, {
+    const res = await fetch(`/api/pipeline/leads/${leadId}`, {
       method: "PATCH",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ stageId, position: 0 }),
     }).catch(() => null);
+    if (res?.ok && ganaVenta(stages, antes, stageId)) {
+      celebrarVenta(tr("¡Venta ganada!"), conversation.contact.name);
+    }
     void refreshLive();
   }
 
