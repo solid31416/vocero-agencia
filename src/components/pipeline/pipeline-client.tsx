@@ -27,6 +27,8 @@ import { LossReasonDialog } from "./loss-reason-dialog";
 import { AmountDialog } from "./amount-dialog";
 import { PriorityBadge } from "./priority-picker";
 import { LeadDrawer } from "./lead-drawer";
+import { celebrarVenta, Esqueleto } from "@/components/ui/movimiento";
+import { ganaVenta } from "@/lib/venta-ganada";
 
 export type BoardLead = {
   id: string;
@@ -44,6 +46,7 @@ export function PipelineClient({ puedeConfigurar }: { puedeConfigurar: boolean }
   const { t: tr } = useI18n();
 
   const [stages, setStages] = useState<StageDto[]>([]);
+  const [cargado, setCargado] = useState(false);
   const [currency, setCurrency] = useState("MXN");
   const [leads, setLeads] = useState<BoardLead[]>([]);
   const [activeLead, setActiveLead] = useState<BoardLead | null>(null);
@@ -70,7 +73,7 @@ export function PipelineClient({ puedeConfigurar }: { puedeConfigurar: boolean }
 
   const refetch = useCallback(async () => {
     const res = await fetch("/api/pipeline/board").catch(() => null);
-    if (!res?.ok) return;
+    if (!res?.ok) return setCargado(true);
     const data = (await res.json()) as {
       stages: StageDto[];
       leads: BoardLead[];
@@ -79,6 +82,7 @@ export function PipelineClient({ puedeConfigurar }: { puedeConfigurar: boolean }
     if (data.currency) setCurrency(data.currency);
     setStages(data.stages);
     setLeads(data.leads);
+    setCargado(true); // junto con los datos: antes, se asomaría el tablero vacío
   }, []);
 
   useCargar(refetch);
@@ -94,11 +98,12 @@ export function PipelineClient({ puedeConfigurar }: { puedeConfigurar: boolean }
     loss?: { reason: LossReason; note: string }
   ) {
     const position = leads.filter((l) => l.stageId === overStage).length;
+    const lead = leads.find((l) => l.id === leadId);
     // Optimista + persistencia
     setLeads((prev) =>
       prev.map((l) => (l.id === leadId ? { ...l, stageId: overStage, position } : l))
     );
-    await fetch(`/api/pipeline/leads/${leadId}`, {
+    const res = await fetch(`/api/pipeline/leads/${leadId}`, {
       method: "PATCH",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
@@ -109,6 +114,13 @@ export function PipelineClient({ puedeConfigurar }: { puedeConfigurar: boolean }
           : {}),
       }),
     }).catch(() => null);
+    if (res?.ok && lead && ganaVenta(stages, lead.stageId, overStage)) {
+      const monto =
+        lead.amountCents === null
+          ? ""
+          : ` · ${formatMoneyCents(lead.amountCents, lead.currency ?? currency, tr.intl)}`;
+      celebrarVenta(tr("¡Venta ganada!"), lead.contact.name + monto);
+    }
     void refetch();
   }
 
@@ -190,6 +202,7 @@ export function PipelineClient({ puedeConfigurar }: { puedeConfigurar: boolean }
           onDragStart={onDragStart}
           onDragEnd={(e) => void onDragEnd(e)}
         >
+          {!cargado && <Esqueleto tipo="tablero" n={4} texto={tr("Cargando…")} />}
           <div className="flex h-full gap-3">
             {stages.map((stage) => (
               <StageColumn

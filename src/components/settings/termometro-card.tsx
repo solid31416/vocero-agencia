@@ -19,6 +19,7 @@ import {
   type ConfigTermometro,
   type Etiqueta,
 } from "@/lib/termometro";
+import { AvisoGuardar } from "@/components/ui/movimiento";
 
 /**
  * Módulo de la agencia (Treviño AI) — Termómetro del cliente, en Ajustes → IA:
@@ -234,11 +235,7 @@ export function TermometroCard() {
               <RefreshCw className={clasificando ? "h-4 w-4 animate-spin" : "h-4 w-4"} />
               {clasificando ? "Clasificando…" : "Clasificar ahora"}
             </Button>
-            {aviso && (
-              <span className={aviso.ok ? "text-xs text-muted-foreground" : "text-xs text-danger-text"}>
-                {aviso.texto}
-              </span>
-            )}
+            <AvisoGuardar aviso={aviso} chico />
           </div>
           <p className="text-xs text-muted-foreground">
             Se clasifica sola unos 2 minutos después de que se calma cada plática (solo las de los últimos 7 días).

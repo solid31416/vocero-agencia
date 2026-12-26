@@ -9,6 +9,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { DIAS, NOMBRE_DIA, type ConfigEspera, type Dia, type Horario } from "@/lib/espera-humano";
+import { AvisoGuardar } from "@/components/ui/movimiento";
 
 /**
  * Módulo de la agencia (Treviño AI) — «Nadie ha contestado», en Ajustes → IA:
@@ -269,11 +270,7 @@ export function EsperaCard() {
                 {guardando ? "Guardando…" : "Guardar"}
               </Button>
             )}
-            {aviso && (
-              <span className={aviso.ok ? "text-xs text-muted-foreground" : "text-xs text-danger-text"}>
-                {aviso.texto}
-              </span>
-            )}
+            <AvisoGuardar aviso={aviso} chico />
           </div>
         </CardContent>
       )}

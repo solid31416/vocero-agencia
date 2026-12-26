@@ -3,7 +3,7 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Bell, BellOff, Hourglass, X } from "lucide-react";
+import { Bell, BellOff, X } from "lucide-react";
 import {
   claveDeEspera,
   guardarAvisadas,
@@ -20,6 +20,7 @@ import {
   type NivelEspera,
 } from "@/lib/esperando";
 import { urlDeConversacion } from "@/lib/avisos-sistema";
+import { RelojArena } from "@/components/ui/iconos-vivos";
 import { cn } from "@/lib/utils";
 import {
   abrirConversacionDeAviso,
@@ -138,7 +139,7 @@ export function AvisoEsperando({
             COLOR_NIVEL[nivel]
           )}
         >
-          <Hourglass className="h-4 w-4 shrink-0" strokeWidth={1.8} aria-hidden />
+          <RelojArena nivel={nivel} className="h-4 w-4" />
           <span className="min-w-0 flex-1 font-medium">{textoCintillo(esperas.length, masAntigua.minutos)}</span>
           <Link
             href={URL_ESPERANDO}
@@ -175,7 +176,7 @@ export function AvisoEsperando({
                 COLOR_NIVEL.rojo
               )}
             >
-              <Hourglass className="h-4 w-4" strokeWidth={1.9} aria-hidden />
+              <RelojArena nivel="rojo" className="h-4 w-4" />
             </span>
             <div className="min-w-0 flex-1">
               <p id="esperando-aviso-titulo" className="text-[14px] font-semibold leading-snug">

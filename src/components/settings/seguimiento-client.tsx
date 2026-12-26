@@ -21,6 +21,7 @@ import {
   type Paso,
 } from "@/lib/seguimiento";
 import { useCargar } from "@/components/use-cargar";
+import { AvisoGuardar } from "@/components/ui/movimiento";
 
 /**
  * Módulo de la agencia (Treviño AI) — Ajustes → Seguimiento.
@@ -270,11 +271,7 @@ export function SeguimientoClient() {
               <Button onClick={() => void guardar()} disabled={guardando}>
                 {guardando ? "Guardando…" : "Guardar seguimiento"}
               </Button>
-              {aviso && (
-                <span role="status" className={cn("text-sm", aviso.ok ? "text-success-text" : "text-danger-text")}>
-                  {aviso.texto}
-                </span>
-              )}
+              <AvisoGuardar aviso={aviso} />
             </div>
           )}
         </CardContent>

@@ -13,6 +13,7 @@ import { systemText } from "@/lib/i18n";
 import { getI18n } from "@/server/i18n";
 import { I18nProvider } from "@/components/i18n-provider";
 import "./globals.css";
+import "./movimiento.css";
 
 // Las voces de la marca, dentro del repo (`./fonts`, subconjunto latino de
 // Google Fonts, licencia OFL en `fonts/licencias/`). Antes next/font las

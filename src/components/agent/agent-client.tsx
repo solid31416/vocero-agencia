@@ -31,6 +31,7 @@ import {
   type ClaveHerramienta,
 } from "@/lib/agent-roles";
 import { SECTORES, sectorDe, type ClaveSector } from "@/lib/agent-sectores";
+import { AvisoGuardar, Esqueleto } from "@/components/ui/movimiento";
 
 type Profile = {
   enabled: boolean;
@@ -110,8 +111,7 @@ export function AgentClient({ puedeConfigurar }: { puedeConfigurar: boolean }) {
 
   if (!profile) {
     return (
-      <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
-        {tr("Cargando…")}</div>
+      <Esqueleto n={4} texto={tr("Cargando…")} className="p-4 sm:p-6" />
     );
   }
 
@@ -178,7 +178,7 @@ export function AgentClient({ puedeConfigurar }: { puedeConfigurar: boolean }) {
       <header className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3 sm:px-6 sm:py-4">
         <h2 className="text-[17px] font-bold tracking-tight">{tr("Agente de IA")}</h2>
         <div className="flex items-center gap-3">
-          {saved && <span className="text-xs text-primary">{tr("Guardado ✓")}</span>}
+          <AvisoGuardar aviso={saved ? { ok: true, texto: tr("Guardado ✓") } : null} chico />
           <span className="text-sm text-muted-foreground">
             {profile.enabled ? tr("Encendido") : tr("Apagado")}
           </span>

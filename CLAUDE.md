@@ -175,3 +175,11 @@ repo ya registra. Los subagentes con `memory: project` usan
 2. **Subagentes** (`.claude/agents/`): `deploy-ops` (deploy/logs/healthchecks,
    no escribe código de app) · `public-site-builder` (páginas públicas/legales
    y config de paneles externos).
+
+## Movimiento (módulo de la agencia)
+
+Silueta al cargar, aviso al guardar, venta ganada e íconos que se mueven: todo vive en
+`src/app/movimiento.css`, `src/components/ui/movimiento.tsx` e `iconos-vivos.tsx`, iguales
+en todos los CRM. `celebrarVenta()` va siempre después de que el servidor confirmó, y solo
+se repite sin parar lo que avisa algo. Pruebas: `scripts/e2e-movimiento.mjs` y
+`scripts/e2e-iconos-vivos.mjs`.
