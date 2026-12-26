@@ -14,6 +14,7 @@ import {
   type Temperatura,
   type TermometroDto,
 } from "@/lib/termometro";
+import { IconoTemperatura } from "@/components/ui/iconos-vivos";
 import { useCargar } from "@/components/use-cargar";
 
 /**
@@ -71,7 +72,7 @@ export function ChipTemperatura({ temperatura, chico }: { temperatura: Temperatu
       )}
       style={{ color: info.color, borderColor: `${info.color}55`, background: `${info.color}14` }}
     >
-      <span aria-hidden>{info.emoji}</span>
+      <IconoTemperatura temperatura={temperatura} className={chico ? "h-3.5 w-3.5" : "h-4 w-4"} />
       {info.etiqueta}
     </span>
   );

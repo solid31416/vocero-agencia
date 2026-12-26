@@ -2,13 +2,13 @@
 
 import { useEffect, useState } from "react";
 import { Hand } from "lucide-react";
-import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import type { ConfigResumen } from "@/lib/resumen-traspaso";
+import { AvisoGuardar } from "@/components/ui/movimiento";
 
 /**
  * Módulo de la agencia (Treviño AI) — Resumen para quien atiende, en Ajustes
@@ -126,20 +126,14 @@ export function ResumenTraspasoCard() {
               <Button onClick={() => void guardar(conTelefono)} disabled={guardando}>
                 {guardando ? "Guardando…" : "Guardar"}
               </Button>
-              {aviso && (
-                <span role="status" className={cn("text-sm", aviso.ok ? "text-success-text" : "text-danger-text")}>
-                  {aviso.texto}
-                </span>
-              )}
+              <AvisoGuardar aviso={aviso} />
             </div>
           )}
         </CardContent>
       )}
       {!config.activo && aviso && (
         <CardContent>
-          <span role="status" className={cn("text-sm", aviso.ok ? "text-success-text" : "text-danger-text")}>
-            {aviso.ok ? "Apagado: ya no se arman resúmenes" : aviso.texto}
-          </span>
+          <AvisoGuardar aviso={aviso.ok ? { ok: true, texto: "Apagado: ya no se arman resúmenes" } : aviso} />
         </CardContent>
       )}
     </Card>

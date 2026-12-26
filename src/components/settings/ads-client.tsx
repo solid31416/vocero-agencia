@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { AvisoGuardar } from "@/components/ui/movimiento";
 
 /**
  * 016 — Ajustes → Anuncios: conectar el dataset de Meta, decir qué etapa
@@ -217,9 +218,7 @@ export function AdsClient() {
               {systemText(tr.locale, error)}
             </p>
           ) : null}
-          {saved ? (
-            <p className="text-sm text-success-text">{tr("Guardado.")}</p>
-          ) : null}
+          <AvisoGuardar aviso={saved ? { ok: true, texto: tr("Guardado.") } : null} />
 
           <div className="flex gap-2">
             <Button onClick={save} disabled={saving || !datasetId.trim()}>

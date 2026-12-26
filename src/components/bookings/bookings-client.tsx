@@ -38,6 +38,7 @@ import type { Booking } from "./booking-look";
 import { CalendarToolbar } from "./calendar-toolbar";
 import { MonthGrid } from "./month-grid";
 import { TimeGrid } from "./time-grid";
+import { Esqueleto } from "@/components/ui/movimiento";
 
 /**
  * 015 → 215 — Citas: lo agendado por el operador y por la IA, en un
@@ -341,7 +342,7 @@ export function BookingsClient({
         <header className="border-b px-4 py-3 sm:px-6 sm:py-4">
           <h2 className="text-[17px] font-bold tracking-tight">{tr("Citas")}</h2>
         </header>
-        <p className="p-6 text-sm text-text-3">{tr("Cargando…")}</p>
+        <Esqueleto texto={tr("Cargando…")} className="p-4 sm:p-6" />
       </div>
     );
   }
